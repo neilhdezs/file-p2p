@@ -225,15 +225,33 @@ class P2PConnection {
 
         // If initiator, create DataChannel and send offer
         if (this.isInitiator) {
+            await this._createDataChannelAndOffer();
+        }
+    }
+
+    // Método para convertirse en initiator y enviar OFFER
+    async becomeInitiator() {
+        if (this.isInitiator) {
+            console.log('[WebRTC] Already initiator');
+            return;
+        }
+        this.isInitiator = true;
+        console.log('[WebRTC] Becoming initiator, creating offer...');
+        await this._createDataChannelAndOffer();
+    }
+
+    async _createDataChannelAndOffer() {
+        if (!this.dataChannel) {
             this.dataChannel = this.pc.createDataChannel('fileTransfer', {
                 ordered: true,  // Guaranteed order for file integrity
             });
             this._setupDataChannel(this.dataChannel);
-
-            const offer = await this.pc.createOffer();
-            await this.pc.setLocalDescription(offer);
-            this.signaling.sendOffer(offer);
         }
+
+        const offer = await this.pc.createOffer();
+        await this.pc.setLocalDescription(offer);
+        this.signaling.sendOffer(offer);
+        console.log('[WebRTC] Offer sent');
     }
 
     _setupSignalingHandlers() {
@@ -474,11 +492,13 @@ class P2PConnection {
     close() {
         if (this.dataChannel) {
             this.dataChannel.close();
+            this.dataChannel = null;
         }
         if (this.pc) {
             this.pc.close();
+            this.pc = null;
         }
-        this.signaling.close();
+        // No cerramos signaling aquí - se gestiona desde index.html
     }
 }
 

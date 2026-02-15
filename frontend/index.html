@@ -309,7 +309,7 @@
                 <div class="file-input-icon">📂</div>
                 <p>Drop file here or click to select</p>
                 <p style="font-size: 0.875rem; color: var(--text-secondary);">
-                    Supports files up to 5GB+ with backpressure control
+                    Sin límite de tamaño - Transferencia directa P2P con control de flujo
                 </p>
             </div>
 
@@ -319,7 +319,7 @@
                 </div>
                 <div class="progress-text">
                     <span id="sendFileName">-</span>
-                    <span id="sendPercent">0%</span>
+                    <span id="sendStats">0%</span>
                 </div>
             </div>
         </div>
@@ -354,7 +354,7 @@
         const sendProgress = document.getElementById('sendProgress');
         const sendProgressFill = document.getElementById('sendProgressFill');
         const sendFileName = document.getElementById('sendFileName');
-        const sendPercent = document.getElementById('sendPercent');
+        const sendStats = document.getElementById('sendStats');
         const receivedCard = document.getElementById('receivedCard');
         const receivedFiles = document.getElementById('receivedFiles');
         const logEl = document.getElementById('log');
@@ -364,7 +364,7 @@
         let p2p = null;
         let peers = 1;
         let maxPeers = 2;
-        let hasRoomInfo = false;  // Flag para saber si ya recibimos ROOM_INFO
+        let knownPeers = new Set();  // Peers que ya conocemos (para evitar contar doble)
 
         // Detectar navegador para debug
         function getBrowserName() {
@@ -411,9 +411,9 @@
             signaling = null;
             p2p = null;
             peers = 1;
-            hasRoomInfo = false;
+            knownPeers.clear();  // Limpiar set de peers conocidos
             peerCount.textContent = '1';
-            maxPeersSelect.disabled = false;  // Habilitar selector
+            maxPeersSelect.disabled = false;
             // Pequeño delay para asegurar que el servidor procesa la desconexión
             await new Promise(resolve => setTimeout(resolve, 300));
         }
@@ -494,34 +494,45 @@
                 signaling = new SignalingClient(roomId, maxPeers);
 
                 // Handle signaling events
-                // PEER_JOINED:
-                // - Antes de ROOM_INFO: son peers existentes (solo info)
-                // - Después de ROOM_INFO: es un peer NUEVO (incrementar)
+                // PEER_JOINED: Solo incrementar si es un peer que no conocíamos
                 signaling.on('PEER_JOINED', (msg) => {
-                    if (hasRoomInfo) {
-                        // Peer nuevo se unió DESPUÉS de nosotros
-                        peers++;
-                        peerCount.textContent = peers;
-                        log(`✨ Nuevo peer: ${msg.peerId} (${peers}/${maxPeers})`, 'success');
+                    const peerId = msg.peerId;
 
-                        // Si no tenemos P2P connection, creamos una (nosotros iniciamos)
-                        if (!p2p && peers >= 2) {
-                            log('🔗 Iniciando conexión P2P con nuevo peer...', 'info');
-                            p2p = new P2PConnection(signaling, true);  // Nosotros iniciamos
-                            setupP2PCallbacks();
-                            p2p.initialize();
-                        }
-                    } else {
-                        // Peer que ya estaba cuando nos unimos (solo info)
-                        log(`👤 Peer existente: ${msg.peerId}`, 'info');
+                    // Si ya conocemos este peer, ignorar
+                    if (knownPeers.has(peerId)) {
+                        log(`👤 Peer ya conocido: ${peerId}`, 'info');
+                        return;
+                    }
+
+                    // Nuevo peer - añadir al set
+                    knownPeers.add(peerId);
+
+                    // Solo incrementar si el contador actual es menor que el total de peers conocidos + nosotros
+                    if (knownPeers.size >= peers) {
+                        peers = knownPeers.size + 1;  // +1 por nosotros
+                        peerCount.textContent = peers;
+                    }
+
+                    log(`✨ Peer: ${peerId} (${peers}/${maxPeers})`, 'success');
+
+                    // Si hay al menos 2 peers y el DataChannel no está abierto, iniciar conexión
+                    // Solo el que YA estaba en la sala (recibe PEER_JOINED de alguien nuevo) inicia
+                    if (peers >= 2 && p2p && (!p2p.dataChannel || p2p.dataChannel.readyState !== 'open')) {
+                        log('🔗 Iniciando conexión P2P con nuevo peer...', 'info');
+                        p2p.becomeInitiator();  // Enviar OFFER
                     }
                 });
 
                 signaling.on('PEER_LEFT', (msg) => {
-                    // Un peer se fue - decrementar contador
-                    peers = Math.max(1, peers - 1);
-                    peerCount.textContent = peers;
-                    log(`👋 Peer salió: ${msg.peerId} (${peers}/${maxPeers})`, 'warn');
+                    const peerId = msg.peerId;
+
+                    // Quitar del set de conocidos
+                    if (knownPeers.has(peerId)) {
+                        knownPeers.delete(peerId);
+                        peers = Math.max(1, peers - 1);
+                        peerCount.textContent = peers;
+                        log(`👋 Peer salió: ${peerId} (${peers}/${maxPeers})`, 'warn');
+                    }
                 });
 
                 // ROOM_INFO es la FUENTE DE VERDAD del servidor
@@ -529,7 +540,6 @@
                     // Usar los datos del servidor directamente
                     maxPeers = msg.maxPeers;
                     peers = msg.currentPeers;
-                    hasRoomInfo = true;  // A partir de ahora, PEER_JOINED son peers nuevos
 
                     // Actualizar UI
                     maxPeersDisplay.textContent = maxPeers;
@@ -539,14 +549,7 @@
 
                     log(`✅ Conectado: ${peers}/${maxPeers} peers ${msg.isCreator ? '(creador)' : '(invitado)'}`, 'success');
 
-                    // Crear P2PConnection para estar listo para recibir/enviar
-                    // Si somos el segundo peer (o posterior), iniciamos la conexión
-                    if (peers >= 2 && !p2p) {
-                        log('🔗 Iniciando conexión P2P...', 'info');
-                        p2p = new P2PConnection(signaling, !msg.isCreator);  // El que se une inicia
-                        setupP2PCallbacks();
-                        p2p.initialize();
-                    }
+                    // P2P ya está creado al conectar, no necesitamos hacer nada aquí
                 });
 
                 signaling.on('ERROR', async (msg) => {
@@ -590,15 +593,16 @@
                 connectBtn.disabled = false;
                 transferCard.style.display = 'block';
                 peerStatus.style.display = 'block';
-                peerCount.textContent = '1';
-                peers = 1;
-                isOperationInProgress = false;  // Desbloquear después de conectar
+                isOperationInProgress = false;
 
                 log(`Conectando a sala: ${roomId}...`, 'info');
 
-                // Initialize P2P (not initiator by default, will initiate when peer joins)
+                // Crear P2PConnection inmediatamente (no initiator)
+                // Estará listo para recibir OFFERs de otros peers
                 p2p = new P2PConnection(signaling, false);
                 setupP2PCallbacks();
+                await p2p.initialize();
+                log('🔗 P2P listo para conexiones', 'info');
 
             } catch (error) {
                 log(`Connection failed: ${error.message}`, 'error');
@@ -612,19 +616,23 @@
 
         function setupP2PCallbacks() {
             p2p.onProgress = (progress) => {
+                const sentFormatted = formatSize(progress.loaded || 0);
+                const totalFormatted = formatSize(progress.total || 0);
+                const statsText = `${progress.percent}% - ${sentFormatted} / ${totalFormatted}`;
+
                 if (progress.type === 'send') {
                     sendProgress.style.display = 'block';
                     sendProgressFill.style.width = `${progress.percent}%`;
-                    sendFileName.textContent = progress.name;
-                    sendPercent.textContent = `${progress.percent}%`;
+                    sendFileName.textContent = `📤 ${progress.name}`;
+                    sendStats.textContent = statsText;
                 } else {
-                    // Receiving - could add receive progress UI
-                    log(`Receiving ${progress.name}: ${progress.percent}%`);
+                    // Receiving
+                    log(`📥 Recibiendo ${progress.name}: ${statsText}`);
                 }
             };
 
             p2p.onFileReceived = (file) => {
-                log(`File received: ${file.name} (${formatSize(file.size)})`, 'success');
+                log(`✅ Archivo recibido: ${file.name} (${formatSize(file.size)})`, 'success');
 
                 receivedCard.style.display = 'block';
 
