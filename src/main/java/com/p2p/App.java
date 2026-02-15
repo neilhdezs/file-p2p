@@ -843,14 +843,16 @@ public final class App {
                                 MAX_PEERS_PER_ROOM,
                                 System.currentTimeMillis() - START_TIME
                             );
-                            res.headers().contentType(io.helidon.http.MediaTypes.APPLICATION_JSON);
+                            res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
                             res.send(stats);
                         })
                 )
                 // ─────────────────────────────────────────────────────────────
                 // Rutas WebSocket
                 // ─────────────────────────────────────────────────────────────
-                .addSocket("/ws/signaling", new SignalingListener())
+                .addRouting(WsRouting.builder()
+                        .endpoint("/ws/signaling", new SignalingListener())
+                        .build())
                 .build()
                 .start();
 
