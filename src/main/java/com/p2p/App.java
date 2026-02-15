@@ -848,11 +848,10 @@ public final class App {
                         })
                 )
                 // ─────────────────────────────────────────────────────────────
-                // Rutas WebSocket
+                // Rutas WebSocket - usar el builder directamente
                 // ─────────────────────────────────────────────────────────────
                 .addRouting(WsRouting.builder()
-                        .endpoint("/ws/signaling", new SignalingListener())
-                        .build())
+                        .endpoint("/ws/signaling", new SignalingListener()))
                 .build()
                 .start();
 
