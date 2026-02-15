@@ -105,10 +105,12 @@ class SignalingClient {
         this.ws = null;
         this.reconnectDelay = CONFIG.RECONNECT_INITIAL_DELAY;
         this.handlers = new Map();
+        this.shouldReconnect = true;  // Control de reconexión
     }
 
     connect() {
         return new Promise((resolve, reject) => {
+            this.shouldReconnect = true;
             this.ws = new WebSocket(CONFIG.SIGNALING_URL);
 
             this.ws.onopen = () => {
@@ -130,7 +132,9 @@ class SignalingClient {
 
             this.ws.onclose = (event) => {
                 console.log('[Signaling] Disconnected:', event.code, event.reason);
-                this._scheduleReconnect();
+                if (this.shouldReconnect) {
+                    this._scheduleReconnect();
+                }
             };
 
             this.ws.onerror = (error) => {
@@ -187,6 +191,7 @@ class SignalingClient {
     }
 
     close() {
+        this.shouldReconnect = false;  // Evitar reconexión al cerrar manualmente
         if (this.ws) {
             this.ws.close();
             this.ws = null;
