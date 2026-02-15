@@ -581,7 +581,23 @@ public final class App {
             LOG.log(Level.INFO, "✅ Peer {0} se unió a sala {1} (total: {2} peers)",
                     sessionId, roomId, room.size());
 
-            // ─── Notificar a otros peers ───
+            // ─── Notificar al NUEVO peer de los peers que ya estaban ───
+            // Esto es importante para que el frontend sepa que ya hay otros peers
+            for (WsSession existingPeer : room) {
+                if (existingPeer != session) {
+                    String existingPeerId = getSessionId(existingPeer);
+                    try {
+                        String msg = JSON.writeValueAsString(
+                            ServerMessage.peerJoined(roomId, existingPeerId));
+                        session.send(msg, true);
+                    } catch (Exception e) {
+                        LOG.log(Level.WARNING, "⚠️ Error notificando peer existente: {0}",
+                                e.getMessage());
+                    }
+                }
+            }
+
+            // ─── Notificar a otros peers que hay un nuevo peer ───
             // Enviamos PEER_JOINED a todos los demás en la sala
             notifyPeers(room, session, ServerMessage.peerJoined(roomId, sessionId));
         }
