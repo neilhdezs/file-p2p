@@ -171,6 +171,12 @@ class SignalingClient {
     }
 
     _handleMessage(message) {
+        // Si recibimos un error de "Sala llena", paramos la reconexión
+        if (message.type === 'ERROR' && message.message?.includes('llena')) {
+            console.log('[Signaling] Room full - stopping reconnection');
+            this.shouldReconnect = false;
+        }
+
         const handler = this.handlers.get(message.type);
         if (handler) {
             handler(message);
