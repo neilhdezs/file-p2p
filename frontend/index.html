@@ -355,6 +355,18 @@
         let p2p = null;
         let peers = 1;
 
+        // Detectar navegador para debug
+        function getBrowserName() {
+            const ua = navigator.userAgent;
+            if (ua.includes('Firefox')) return 'Firefox';
+            if (ua.includes('Edg')) return 'Edge';
+            if (ua.includes('Chrome')) return 'Chrome';
+            if (ua.includes('Safari')) return 'Safari';
+            if (ua.includes('Opera') || ua.includes('OPR')) return 'Opera';
+            return 'Unknown';
+        }
+        const BROWSER = getBrowserName();
+
         // Generate random room ID
         roomIdInput.value = 'room-' + Math.random().toString(36).substring(2, 8);
 
@@ -362,9 +374,10 @@
         function log(message, type = 'info') {
             const entry = document.createElement('div');
             entry.className = `log-entry ${type}`;
-            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] [${BROWSER}] ${message}`;
             logEl.appendChild(entry);
             logEl.scrollTop = logEl.scrollHeight;
+            console.log(`[${BROWSER}] ${message}`);
         }
 
         // Update connection status UI
@@ -382,10 +395,13 @@
             }
 
             if (signaling) {
-                // Disconnect
+                // Disconnect - cerrar antes de poner a null
+                signaling.close();
                 p2p?.close();
                 signaling = null;
                 p2p = null;
+                peers = 1;  // Reset contador
+                peerCount.textContent = '1';
                 setStatus('disconnected', 'Disconnected');
                 connectBtn.textContent = 'Connect';
                 transferCard.style.display = 'none';
@@ -404,10 +420,11 @@
                 signaling.on('PEER_JOINED', (msg) => {
                     peers++;
                     peerCount.textContent = peers;
-                    log(`Peer joined: ${msg.peerId}`, 'success');
+                    log(`Peer joined: ${msg.peerId} (now ${peers}/2 peers)`, 'success');
 
                     // If we're not the initiator yet, become one
                     if (!p2p || !p2p.isInitiator) {
+                        log('Becoming initiator, creating P2P connection...', 'info');
                         p2p = new P2PConnection(signaling, true);
                         setupP2PCallbacks();
                         p2p.initialize();
@@ -417,7 +434,7 @@
                 signaling.on('PEER_LEFT', (msg) => {
                     peers = Math.max(1, peers - 1);
                     peerCount.textContent = peers;
-                    log(`Peer left: ${msg.peerId}`, 'warn');
+                    log(`Peer left: ${msg.peerId} (now ${peers}/2 peers)`, 'warn');
                 });
 
                 signaling.on('ERROR', (msg) => {
@@ -434,7 +451,7 @@
                 peerCount.textContent = '1';
                 peers = 1;
 
-                log(`Joined room: ${roomId}`, 'success');
+                log(`Joined room: ${roomId} (waiting for peers...)`, 'success');
 
                 // Initialize P2P (not initiator by default, will initiate when peer joins)
                 p2p = new P2PConnection(signaling, false);
