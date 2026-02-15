@@ -111,19 +111,17 @@ Este proyecto implementa un **servidor de señalización para WebRTC** que permi
 │   │                         Red Docker                                   │  │
 │   └─────────────────────────────────────────────────────────────────────┘  │
 │                                                                             │
-│   ┌─────────────┐   ┌─────────────┐                                        │
-│   │   GITEA     │   │  REGISTRY   │                                        │
-│   │   Actions   │   │  Docker     │                                        │
-│   │   :3000     │──►│  :5050      │                                        │
-│   └─────────────┘   └─────────────┘                                        │
+│   ┌─────────────────────────────────────────────────────────────────────┐  │
+│   │   GITEA + RUNNER                                                     │  │
+│   │   El pipeline copia archivos y ejecuta docker compose                │  │
+│   └─────────────────────────────────────────────────────────────────────┘  │
 │                                                                             │
 └─────────────────────────────────────────────────────────────────────────────┘
 
 PUERTOS:
-  - 5050: Docker Registry (almacena imágenes)
-  - 5080: Frontend (Nginx sirve archivos estáticos)
+  - 5080: Frontend (Nginx)
   - 5100: Backend (Signaling Server WebSocket)
-  - 5478: STUN/TURN (Coturn para NAT traversal)
+  - 5478: STUN/TURN (Coturn)
 ```
 
 ### Stack Tecnológico
