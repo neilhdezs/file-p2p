@@ -923,6 +923,71 @@ public final class App {
                             res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
                             res.send(stats);
                         })
+
+                        // API: Información de una sala específica
+                        .get("/api/room/{roomId}", (req, res) -> {
+                            String roomId = req.path().pathParameters().get("roomId");
+                            Set<WsSession> room = ROOMS.get(roomId);
+
+                            if (room == null) {
+                                // Sala no existe
+                                String response = String.format(
+                                    """
+                                    {
+                                        "exists": false,
+                                        "roomId": "%s",
+                                        "currentPeers": 0,
+                                        "maxPeers": %d
+                                    }
+                                    """,
+                                    roomId,
+                                    MAX_PEERS_PER_ROOM
+                                );
+                                res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
+                                res.send(response);
+                            } else {
+                                // Sala existe
+                                int maxPeers = ROOM_MAX_PEERS.getOrDefault(roomId, MAX_PEERS_PER_ROOM);
+                                String response = String.format(
+                                    """
+                                    {
+                                        "exists": true,
+                                        "roomId": "%s",
+                                        "currentPeers": %d,
+                                        "maxPeers": %d,
+                                        "isFull": %b
+                                    }
+                                    """,
+                                    roomId,
+                                    room.size(),
+                                    maxPeers,
+                                    room.size() >= maxPeers
+                                );
+                                res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
+                                res.send(response);
+                            }
+                        })
+
+                        // API: Listar todas las salas
+                        .get("/api/rooms", (req, res) -> {
+                            StringBuilder sb = new StringBuilder("[");
+                            boolean first = true;
+                            for (var entry : ROOMS.entrySet()) {
+                                if (!first) sb.append(",");
+                                first = false;
+                                String roomId = entry.getKey();
+                                int currentPeers = entry.getValue().size();
+                                int maxPeers = ROOM_MAX_PEERS.getOrDefault(roomId, MAX_PEERS_PER_ROOM);
+                                sb.append(String.format(
+                                    """
+                                    {"roomId":"%s","currentPeers":%d,"maxPeers":%d,"isFull":%b}""",
+                                    roomId, currentPeers, maxPeers, currentPeers >= maxPeers
+                                ));
+                            }
+                            sb.append("]");
+                            res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
+                            res.send(sb.toString());
+                        })
                 )
                 // ─────────────────────────────────────────────────────────────
                 // Rutas WebSocket - usar el builder directamente

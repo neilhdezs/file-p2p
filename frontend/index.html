@@ -455,8 +455,38 @@
                 setStatus('connecting', 'Connecting...');
                 connectBtn.disabled = true;
 
-                // Leer maxPeers del selector
-                maxPeers = parseInt(maxPeersSelect.value);
+                // Consultar el API para ver si la sala ya existe
+                let roomInfo = null;
+                try {
+                    const response = await fetch(`${CONFIG.API_URL}/api/room/${encodeURIComponent(roomId)}`);
+                    roomInfo = await response.json();
+                } catch (e) {
+                    log('No se pudo consultar info de sala, continuando...', 'warn');
+                }
+
+                // Determinar maxPeers
+                if (roomInfo && roomInfo.exists) {
+                    // La sala ya existe - usar el maxPeers definido por el creador
+                    maxPeers = roomInfo.maxPeers;
+                    maxPeersSelect.value = maxPeers.toString();
+                    maxPeersSelect.disabled = true;
+                    log(`📥 Uniéndose a sala existente (${roomInfo.currentPeers}/${roomInfo.maxPeers} peers)`, 'info');
+
+                    if (roomInfo.isFull) {
+                        log('❌ Sala llena, no se puede unir', 'error');
+                        setStatus('disconnected', 'Room Full');
+                        connectBtn.textContent = 'Connect';
+                        connectBtn.disabled = false;
+                        isOperationInProgress = false;
+                        return;
+                    }
+                } else {
+                    // Sala nueva - usar el valor seleccionado
+                    maxPeers = parseInt(maxPeersSelect.value);
+                    maxPeersSelect.disabled = false;
+                    log(`🎉 Creando sala nueva (max ${maxPeers} peers)`, 'success');
+                }
+
                 maxPeersDisplay.textContent = maxPeers;
 
                 signaling = new SignalingClient(roomId, maxPeers);
@@ -482,23 +512,19 @@
                     log(`Peer left: ${msg.peerId} (now ${peers}/${maxPeers} peers)`, 'warn');
                 });
 
-                // Handler para ROOM_INFO - nos dice si somos creador y el maxPeers real
+                // Handler para ROOM_INFO - confirma la info del servidor
                 signaling.on('ROOM_INFO', (msg) => {
+                    // Actualizar con los datos confirmados del servidor
                     maxPeers = msg.maxPeers;
                     maxPeersDisplay.textContent = maxPeers;
                     peers = msg.currentPeers;
                     peerCount.textContent = peers;
 
-                    if (msg.isCreator) {
-                        log(`🎉 Sala creada! Eres el creador. Max peers: ${maxPeers}`, 'success');
-                        // Deshabilitar selector de maxPeers ya que somos creador
-                        maxPeersSelect.disabled = false;
-                    } else {
-                        log(`📥 Te uniste a una sala existente. Max peers: ${maxPeers} (definido por el creador)`, 'info');
-                        // Actualizar selector para mostrar el valor real (aunque no se puede cambiar)
-                        maxPeersSelect.value = maxPeers.toString();
-                        maxPeersSelect.disabled = true;  // No puede cambiar, el creador ya lo definió
-                    }
+                    // Actualizar selector
+                    maxPeersSelect.value = maxPeers.toString();
+                    maxPeersSelect.disabled = !msg.isCreator;
+
+                    log(`✅ Conectado: ${peers}/${maxPeers} peers ${msg.isCreator ? '(creador)' : '(invitado)'}`, 'success');
                 });
 
                 signaling.on('ERROR', async (msg) => {

@@ -38,6 +38,9 @@ const DEFAULT_CONFIG = {
     // Si accedes a http://192.168.1.24:5080, construirá ws://192.168.1.24:5100
     SIGNALING_URL: `ws://${window.location.hostname}:5100/ws/signaling`,
 
+    // URL del API REST del backend
+    API_URL: `http://${window.location.hostname}:5100`,
+
     // ─────────────────────────────────────────────────────────────────────────
     // Servidores ICE (STUN/TURN) para NAT Traversal
     // ─────────────────────────────────────────────────────────────────────────
