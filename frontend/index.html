@@ -497,13 +497,8 @@
                     peerCount.textContent = peers;
                     log(`Peer joined: ${msg.peerId} (now ${peers}/${maxPeers} peers)`, 'success');
 
-                    // If we're not the initiator yet, become one
-                    if (!p2p || !p2p.isInitiator) {
-                        log('Becoming initiator, creating P2P connection...', 'info');
-                        p2p = new P2PConnection(signaling, true);
-                        setupP2PCallbacks();
-                        p2p.initialize();
-                    }
+                    // Nota: La conexión P2P se establecerá cuando se quiera enviar un archivo
+                    // Por ahora solo actualizamos el contador
                 });
 
                 signaling.on('PEER_LEFT', (msg) => {
@@ -638,8 +633,29 @@
             const file = e.target.files[0];
             if (!file) return;
 
-            if (!p2p || !p2p.dataChannel || p2p.dataChannel.readyState !== 'open') {
-                log('DataChannel not ready. Wait for peer to connect.', 'error');
+            // Si no hay peers, no podemos enviar
+            if (peers < 2) {
+                log('No hay otros peers en la sala. Espera a que alguien se conecte.', 'error');
+                return;
+            }
+
+            // Crear conexión P2P si no existe
+            if (!p2p) {
+                log('Estableciendo conexión P2P...', 'info');
+                p2p = new P2PConnection(signaling, true);
+                setupP2PCallbacks();
+                await p2p.initialize();
+
+                // Esperar a que el DataChannel esté listo
+                let attempts = 0;
+                while ((!p2p.dataChannel || p2p.dataChannel.readyState !== 'open') && attempts < 50) {
+                    await new Promise(r => setTimeout(r, 100));
+                    attempts++;
+                }
+            }
+
+            if (!p2p.dataChannel || p2p.dataChannel.readyState !== 'open') {
+                log('No se pudo establecer conexión P2P. Intenta de nuevo.', 'error');
                 return;
             }
 

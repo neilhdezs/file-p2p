@@ -238,6 +238,11 @@ class P2PConnection {
 
     _setupSignalingHandlers() {
         this.signaling.on('OFFER', async (msg) => {
+            // Solo procesar si no somos initiator
+            if (this.isInitiator) {
+                console.log('[WebRTC] Ignoring OFFER - we are initiator');
+                return;
+            }
             if (!this.pc) await this.initialize();
             await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
             const answer = await this.pc.createAnswer();
@@ -246,10 +251,18 @@ class P2PConnection {
         });
 
         this.signaling.on('ANSWER', async (msg) => {
+            if (!this.pc) {
+                console.log('[WebRTC] Ignoring ANSWER - no peer connection');
+                return;
+            }
             await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
         });
 
         this.signaling.on('CANDIDATE', async (msg) => {
+            if (!this.pc) {
+                console.log('[WebRTC] Ignoring CANDIDATE - no peer connection');
+                return;
+            }
             try {
                 await this.pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate));
             } catch (e) {
