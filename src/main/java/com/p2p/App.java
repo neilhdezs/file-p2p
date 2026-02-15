@@ -224,6 +224,7 @@ public final class App {
     public record SignalingEnvelope(
         @JsonProperty("type") MessageType type,      // Tipo de mensaje (JOIN, OFFER, etc.)
         @JsonProperty("roomId") String roomId,       // ID de la sala
+        @JsonProperty("maxPeers") Integer maxPeers,  // Máximo de peers (solo para JOIN)
         @JsonProperty("payload") Object payload      // Contenido opaco (NO lo deserializamos profundamente)
     ) {}
 
@@ -332,6 +333,17 @@ public final class App {
      * }
      */
     private static final ConcurrentHashMap<String, Set<WsSession>> ROOMS = new ConcurrentHashMap<>();
+
+    /**
+     * ROOM_MAX_PEERS: Máximo de peers permitidos por sala
+     *
+     * Cada sala puede tener un límite diferente configurado por el creador.
+     * Si no está configurado, se usa MAX_PEERS_PER_ROOM por defecto.
+     *
+     * Clave: ID de la sala
+     * Valor: Máximo de peers
+     */
+    private static final ConcurrentHashMap<String, Integer> ROOM_MAX_PEERS = new ConcurrentHashMap<>();
 
     /**
      * SESSION_TO_ROOM: Mapa inverso (sesión → sala)
@@ -548,10 +560,21 @@ public final class App {
             // Esto evita race conditions.
             Set<WsSession> room = ROOMS.computeIfAbsent(roomId, k -> new CopyOnWriteArraySet<>());
 
+            // ─── Determinar maxPeers para esta sala ───
+            // Si es una sala nueva y el cliente especificó maxPeers, usarlo
+            // Si la sala ya existe, usar el maxPeers guardado
+            // Si no está especificado, usar el valor por defecto
+            int maxPeersForRoom = ROOM_MAX_PEERS.computeIfAbsent(roomId, k -> {
+                if (envelope.maxPeers() != null && envelope.maxPeers() > 0 && envelope.maxPeers() <= 100) {
+                    return envelope.maxPeers();
+                }
+                return MAX_PEERS_PER_ROOM;
+            });
+
             // ─── Verificar límite de capacidad ───
-            if (room.size() >= MAX_PEERS_PER_ROOM) {
+            if (room.size() >= maxPeersForRoom) {
                 sendError(session, roomId,
-                        "Sala llena (máximo " + MAX_PEERS_PER_ROOM + " peers)");
+                        "Sala llena (máximo " + maxPeersForRoom + " peers)");
                 return;
             }
 
@@ -567,10 +590,10 @@ public final class App {
             // Podría pasar que dos peers intenten unirse simultáneamente
             // y ambos pasen la verificación de límite.
             // Re-verificamos después de añadir.
-            if (room.size() > MAX_PEERS_PER_ROOM) {
+            if (room.size() > maxPeersForRoom) {
                 room.remove(session);
                 sendError(session, roomId,
-                        "Sala llena (máximo " + MAX_PEERS_PER_ROOM + " peers)");
+                        "Sala llena (máximo " + maxPeersForRoom + " peers)");
                 return;
             }
 
@@ -717,6 +740,7 @@ public final class App {
                     // Esto evita race conditions si alguien se une mientras limpiamos
                     if (room.isEmpty()) {
                         ROOMS.remove(roomId, room);
+                        ROOM_MAX_PEERS.remove(roomId);  // Limpiar configuración de maxPeers
                         LOG.log(Level.DEBUG, "🗑️ Sala {0} eliminada (vacía)", roomId);
                     }
                 }

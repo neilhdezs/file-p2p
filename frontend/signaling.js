@@ -90,8 +90,9 @@ const CONFIG = { ...DEFAULT_CONFIG, ...(window.P2P_CONFIG || {}) };
 // ─────────────────────────────────────────────────────────────────────────────────
 
 class SignalingClient {
-    constructor(roomId) {
+    constructor(roomId, maxPeers = 2) {
         this.roomId = roomId;
+        this.maxPeers = maxPeers;
         this.ws = null;
         this.handlers = new Map();
         this.isConnected = false;
@@ -139,7 +140,7 @@ class SignalingClient {
     }
 
     join() {
-        this.send({ type: 'JOIN', roomId: this.roomId });
+        this.send({ type: 'JOIN', roomId: this.roomId, maxPeers: this.maxPeers });
     }
 
     sendOffer(sdp) {
