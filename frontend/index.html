@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P File Transfer</title>
+    <style>
+        :root {
+            --bg-primary: #0f172a;
+            --bg-secondary: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --success: #22c55e;
+            --error: #ef4444;
+            --border: #334155;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+        }
+
+        .container {
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .subtitle {
+            color: var(--text-secondary);
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 0.75rem 1rem;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-size: 1rem;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        button {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--accent-hover);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .status.connected {
+            background: rgba(34, 197, 94, 0.1);
+            border: 1px solid var(--success);
+            color: var(--success);
+        }
+
+        .status.disconnected {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid var(--error);
+            color: var(--error);
+        }
+
+        .status.connecting {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            border: 2px dashed var(--border);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .file-input-wrapper:hover {
+            border-color: var(--accent);
+        }
+
+        .file-input-wrapper input {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .file-input-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .progress-container {
+            margin-top: 1rem;
+        }
+
+        .progress-bar {
+            height: 8px;
+            background: var(--bg-primary);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-bottom: 0.5rem;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 4px;
+            transition: width 0.2s;
+        }
+
+        .progress-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        .log {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.8rem;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            padding: 1rem;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+
+        .log-entry {
+            margin-bottom: 0.25rem;
+        }
+
+        .log-entry.info { color: var(--accent); }
+        .log-entry.success { color: var(--success); }
+        .log-entry.error { color: var(--error); }
+        .log-entry.warn { color: #f59e0b; }
+
+        .peer-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.25rem 0.5rem;
+            background: var(--bg-primary);
+            border-radius: 4px;
+            font-size: 0.875rem;
+        }
+
+        .received-files {
+            margin-top: 1rem;
+        }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem;
+            background: var(--bg-primary);
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+        }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-download {
+            background: var(--success);
+            color: white;
+            padding: 0.5rem 1rem;
+            font-size: 0.875rem;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .connecting .status-dot {
+            animation: pulse 1s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📁 P2P File Transfer</h1>
+        <p class="subtitle">Ultra-low latency peer-to-peer file sharing</p>
+
+        <!-- Connection Card -->
+        <div class="card">
+            <h2 class="card-title">🔗 Connection</h2>
+
+            <div id="status" class="status disconnected">
+                <span class="status-dot"></span>
+                <span id="statusText">Disconnected</span>
+            </div>
+
+            <div class="input-group">
+                <input type="text" id="roomId" placeholder="Enter Room ID" value="">
+                <button id="connectBtn" class="btn-primary">Connect</button>
+            </div>
+
+            <div id="peerStatus" style="display: none;">
+                <span class="peer-indicator">
+                    👤 <span id="peerCount">0</span>/2 peers
+                </span>
+            </div>
+        </div>
+
+        <!-- File Transfer Card -->
+        <div class="card" id="transferCard" style="display: none;">
+            <h2 class="card-title">📤 Send File</h2>
+
+            <div class="file-input-wrapper" id="dropZone">
+                <input type="file" id="fileInput">
+                <div class="file-input-icon">📂</div>
+                <p>Drop file here or click to select</p>
+                <p style="font-size: 0.875rem; color: var(--text-secondary);">
+                    Supports files up to 5GB+ with backpressure control
+                </p>
+            </div>
+
+            <div id="sendProgress" class="progress-container" style="display: none;">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="sendProgressFill" style="width: 0%"></div>
+                </div>
+                <div class="progress-text">
+                    <span id="sendFileName">-</span>
+                    <span id="sendPercent">0%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Received Files Card -->
+        <div class="card" id="receivedCard" style="display: none;">
+            <h2 class="card-title">📥 Received Files</h2>
+            <div id="receivedFiles"></div>
+        </div>
+
+        <!-- Log Card -->
+        <div class="card">
+            <h2 class="card-title">📋 Log</h2>
+            <div class="log" id="log"></div>
+        </div>
+    </div>
+
+    <script src="signaling.js"></script>
+    <script>
+        // DOM Elements
+        const roomIdInput = document.getElementById('roomId');
+        const connectBtn = document.getElementById('connectBtn');
+        const statusEl = document.getElementById('status');
+        const statusText = document.getElementById('statusText');
+        const peerStatus = document.getElementById('peerStatus');
+        const peerCount = document.getElementById('peerCount');
+        const transferCard = document.getElementById('transferCard');
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const sendProgress = document.getElementById('sendProgress');
+        const sendProgressFill = document.getElementById('sendProgressFill');
+        const sendFileName = document.getElementById('sendFileName');
+        const sendPercent = document.getElementById('sendPercent');
+        const receivedCard = document.getElementById('receivedCard');
+        const receivedFiles = document.getElementById('receivedFiles');
+        const logEl = document.getElementById('log');
+
+        // State
+        let signaling = null;
+        let p2p = null;
+        let peers = 1;
+
+        // Generate random room ID
+        roomIdInput.value = 'room-' + Math.random().toString(36).substring(2, 8);
+
+        // Logging
+        function log(message, type = 'info') {
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            logEl.appendChild(entry);
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        // Update connection status UI
+        function setStatus(state, text) {
+            statusEl.className = `status ${state}`;
+            statusText.textContent = text;
+        }
+
+        // Connect button handler
+        connectBtn.addEventListener('click', async () => {
+            const roomId = roomIdInput.value.trim();
+            if (!roomId) {
+                log('Please enter a Room ID', 'error');
+                return;
+            }
+
+            if (signaling) {
+                // Disconnect
+                p2p?.close();
+                signaling = null;
+                p2p = null;
+                setStatus('disconnected', 'Disconnected');
+                connectBtn.textContent = 'Connect';
+                transferCard.style.display = 'none';
+                peerStatus.style.display = 'none';
+                log('Disconnected');
+                return;
+            }
+
+            try {
+                setStatus('connecting', 'Connecting...');
+                connectBtn.disabled = true;
+
+                signaling = new SignalingClient(roomId);
+
+                // Handle signaling events
+                signaling.on('PEER_JOINED', (msg) => {
+                    peers++;
+                    peerCount.textContent = peers;
+                    log(`Peer joined: ${msg.peerId}`, 'success');
+
+                    // If we're not the initiator yet, become one
+                    if (!p2p || !p2p.isInitiator) {
+                        p2p = new P2PConnection(signaling, true);
+                        setupP2PCallbacks();
+                        p2p.initialize();
+                    }
+                });
+
+                signaling.on('PEER_LEFT', (msg) => {
+                    peers = Math.max(1, peers - 1);
+                    peerCount.textContent = peers;
+                    log(`Peer left: ${msg.peerId}`, 'warn');
+                });
+
+                signaling.on('ERROR', (msg) => {
+                    log(`Server error: ${msg.message}`, 'error');
+                });
+
+                await signaling.connect();
+
+                setStatus('connected', 'Connected');
+                connectBtn.textContent = 'Disconnect';
+                connectBtn.disabled = false;
+                transferCard.style.display = 'block';
+                peerStatus.style.display = 'block';
+                peerCount.textContent = '1';
+                peers = 1;
+
+                log(`Joined room: ${roomId}`, 'success');
+
+                // Initialize P2P (not initiator by default, will initiate when peer joins)
+                p2p = new P2PConnection(signaling, false);
+                setupP2PCallbacks();
+
+            } catch (error) {
+                log(`Connection failed: ${error.message}`, 'error');
+                setStatus('disconnected', 'Connection failed');
+                connectBtn.textContent = 'Connect';
+                connectBtn.disabled = false;
+                signaling = null;
+            }
+        });
+
+        function setupP2PCallbacks() {
+            p2p.onProgress = (progress) => {
+                if (progress.type === 'send') {
+                    sendProgress.style.display = 'block';
+                    sendProgressFill.style.width = `${progress.percent}%`;
+                    sendFileName.textContent = progress.name;
+                    sendPercent.textContent = `${progress.percent}%`;
+                } else {
+                    // Receiving - could add receive progress UI
+                    log(`Receiving ${progress.name}: ${progress.percent}%`);
+                }
+            };
+
+            p2p.onFileReceived = (file) => {
+                log(`File received: ${file.name} (${formatSize(file.size)})`, 'success');
+
+                receivedCard.style.display = 'block';
+
+                const item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `
+                    <div class="file-info">
+                        <span>📄</span>
+                        <span>${file.name}</span>
+                        <span style="color: var(--text-secondary)">(${formatSize(file.size)})</span>
+                    </div>
+                `;
+
+                const downloadBtn = document.createElement('button');
+                downloadBtn.className = 'btn-download';
+                downloadBtn.textContent = 'Download';
+                downloadBtn.onclick = () => {
+                    const url = URL.createObjectURL(file.blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = file.name;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                };
+
+                item.appendChild(downloadBtn);
+                receivedFiles.appendChild(item);
+            };
+        }
+
+        // File input handler
+        fileInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            if (!p2p || !p2p.dataChannel || p2p.dataChannel.readyState !== 'open') {
+                log('DataChannel not ready. Wait for peer to connect.', 'error');
+                return;
+            }
+
+            log(`Sending file: ${file.name} (${formatSize(file.size)})`);
+
+            try {
+                await p2p.sendFile(file);
+                log(`File sent successfully: ${file.name}`, 'success');
+
+                // Reset progress after a delay
+                setTimeout(() => {
+                    sendProgress.style.display = 'none';
+                    sendProgressFill.style.width = '0%';
+                }, 2000);
+            } catch (error) {
+                log(`Send failed: ${error.message}`, 'error');
+            }
+
+            // Clear input
+            fileInput.value = '';
+        });
+
+        // Drag and drop
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--accent)';
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.style.borderColor = 'var(--border)';
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.style.borderColor = 'var(--border)';
+
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                fileInput.files = files;
+                fileInput.dispatchEvent(new Event('change'));
+            }
+        });
+
+        // Utility
+        function formatSize(bytes) {
+            const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+            let i = 0;
+            while (bytes >= 1024 && i < units.length - 1) {
+                bytes /= 1024;
+                i++;
+            }
+            return `${bytes.toFixed(1)} ${units[i]}`;
+        }
+
+        // Initial log
+        log('Ready. Enter a Room ID and click Connect.');
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,22 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# P2P Signaling Server Configuration
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# Server configuration
+server:
+  port: ${SERVER_PORT:8080}
+  host: 0.0.0.0
+
+# WebSocket configuration
+websocket:
+  origins: ["*"]  # Configure for production
+  max-frame-length: 1048576  # 1MB max frame
+
+# Room settings
+room:
+  max-peers: ${ROOM_MAX_PEERS:2}
+
+# Logging
+logging:
+  level: INFO
+

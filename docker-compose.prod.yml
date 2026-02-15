@@ -1,0 +1,254 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DOCKER COMPOSE - Producción (192.168.1.24)
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# Este archivo define todos los servicios que se ejecutan en producción:
+#
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │                      ARQUITECTURA DE SERVICIOS                              │
+# ├─────────────────────────────────────────────────────────────────────────────┤
+# │                                                                             │
+# │   Internet/LAN                                                              │
+# │        │                                                                    │
+# │        ▼                                                                    │
+# │   ┌─────────┐     ┌─────────────────┐     ┌─────────────────┐              │
+# │   │  NGINX  │────►│  SIGNALING      │     │    COTURN       │              │
+# │   │  :5080  │     │  SERVER :5100   │     │  STUN/TURN :5478│              │
+# │   └────┬────┘     └─────────────────┘     └─────────────────┘              │
+# │        │                   │                       │                        │
+# │        │          WebSocket (ws://)         UDP/TCP                         │
+# │        │                   │                       │                        │
+# │        ▼                   ▼                       ▼                        │
+# │   ┌─────────┐     ┌─────────────────────────────────────┐                  │
+# │   │ FRONTEND│     │         PEERS (Navegadores)         │                  │
+# │   │ Estático│     │    Conexión P2P via WebRTC          │                  │
+# │   └─────────┘     └─────────────────────────────────────┘                  │
+# │                                                                             │
+# └─────────────────────────────────────────────────────────────────────────────┘
+#
+# PUERTOS EXPUESTOS (Rango 5050-5550):
+#   - 5050:  Docker Registry local
+#   - 5080:  Frontend (Nginx) - Página web
+#   - 5100:  Backend (Signaling Server) - WebSocket API
+#   - 5478:  STUN/TURN (Coturn) - NAT traversal
+#
+# ═══════════════════════════════════════════════════════════════════════════════
+
+version: '3.8'
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# SERVICIOS
+# ─────────────────────────────────────────────────────────────────────────────────
+services:
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SERVICIO: signaling
+  # ═══════════════════════════════════════════════════════════════════════════
+  # El servidor de señalización WebRTC.
+  #
+  # ¿Qué hace?
+  # - Gestiona las conexiones WebSocket de los peers
+  # - Intercambia mensajes SDP/ICE entre peers
+  # - Mantiene el registro de salas (rooms)
+  #
+  # Tecnologías:
+  # - Java 25 con Virtual Threads
+  # - Helidon 4 Níma (WebServer)
+  # - ZGC Generational (GC de baja latencia)
+  # ═══════════════════════════════════════════════════════════════════════════
+  signaling:
+    # Imagen del registry local (puerto 5050)
+    image: 192.168.1.24:5050/p2p-signaling:latest
+    container_name: p2p-signaling
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # PUERTOS
+    # ─────────────────────────────────────────────────────────────────────────
+    # Formato: "HOST:CONTAINER"
+    # - 5100 del host se mapea al 5100 del contenedor
+    ports:
+      - "5100:5100"
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # VARIABLES DE ENTORNO
+    # ─────────────────────────────────────────────────────────────────────────
+    # Configuran el comportamiento del servidor Java.
+    # JAVA_OPTS contiene los flags de la JVM.
+    environment:
+      # Flags JVM para ultra-baja latencia
+      JAVA_OPTS: >-
+        --enable-preview
+        -XX:+UseZGC
+        -XX:+ZGenerational
+        -Xms256m
+        -Xmx512m
+        -XX:+AlwaysPreTouch
+        -XX:+UseStringDeduplication
+        -Dserver.port=5100
+
+      # Puerto del servidor
+      SERVER_PORT: "5100"
+
+      # Máximo de peers por sala
+      ROOM_MAX_PEERS: "2"
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # HEALTH CHECK
+    # ─────────────────────────────────────────────────────────────────────────
+    # Docker verificará periódicamente que el servicio está sano.
+    # Si falla 3 veces seguidas, Docker puede reiniciar el contenedor.
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5100/health"]
+      interval: 30s      # Verificar cada 30 segundos
+      timeout: 5s        # Máximo 5 segundos por verificación
+      retries: 3         # 3 fallos = unhealthy
+      start_period: 15s  # Esperar 15s antes de empezar a verificar
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # REINICIO AUTOMÁTICO
+    # ─────────────────────────────────────────────────────────────────────────
+    # unless-stopped: Reinicia siempre excepto si se para manualmente
+    restart: unless-stopped
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # RED
+    # ─────────────────────────────────────────────────────────────────────────
+    networks:
+      - p2p-network
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # LÍMITES DE RECURSOS
+    # ─────────────────────────────────────────────────────────────────────────
+    # Evita que un servicio consuma todos los recursos del servidor.
+    deploy:
+      resources:
+        limits:
+          cpus: '2'         # Máximo 2 CPUs
+          memory: 1G        # Máximo 1GB RAM
+        reservations:
+          cpus: '0.5'       # Mínimo garantizado: 0.5 CPU
+          memory: 256M      # Mínimo garantizado: 256MB RAM
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SERVICIO: frontend
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Servidor web Nginx que sirve los archivos estáticos del frontend.
+  #
+  # ¿Qué hace?
+  # - Sirve index.html, signaling.js, CSS, etc.
+  # - Actúa como proxy inverso (opcional)
+  # - Maneja la compresión gzip
+  # ═══════════════════════════════════════════════════════════════════════════
+  frontend:
+    image: nginx:alpine
+    container_name: p2p-frontend
+
+    ports:
+      - "5080:80"
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # VOLÚMENES
+    # ─────────────────────────────────────────────────────────────────────────
+    # Montan archivos/directorios del host en el contenedor.
+    # Formato: "HOST:CONTAINER:MODO"
+    #   - ro = read-only (solo lectura)
+    volumes:
+      # Archivos del frontend
+      - ./frontend:/usr/share/nginx/html:ro
+      # Configuración de Nginx
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+    # Depende de que el signaling esté arriba
+    depends_on:
+      signaling:
+        condition: service_healthy
+
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+    restart: unless-stopped
+
+    networks:
+      - p2p-network
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SERVICIO: coturn
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Servidor STUN/TURN para NAT traversal.
+  #
+  # ¿Por qué es necesario?
+  # - STUN: Permite a los peers descubrir su IP pública
+  # - TURN: Relay de tráfico cuando la conexión directa no es posible
+  #
+  # Sin esto, muchas conexiones P2P fallarían debido a NATs/firewalls.
+  # ═══════════════════════════════════════════════════════════════════════════
+  coturn:
+    image: coturn/coturn:4.6.2-alpine
+    container_name: p2p-coturn
+
+    # ─────────────────────────────────────────────────────────────────────────
+    # PUERTOS STUN/TURN (rango 5050-5550)
+    # ─────────────────────────────────────────────────────────────────────────
+    # 5478: Puerto STUN/TURN (en lugar del 3478 estándar)
+    # 5200-5250: Puertos para relay
+    ports:
+      - "5478:5478/udp"
+      - "5478:5478/tcp"
+      - "5200-5250:5200-5250/udp"
+
+    volumes:
+      - ./coturn/turnserver.conf:/etc/turnserver.conf:ro
+
+    command: ["-c", "/etc/turnserver.conf"]
+
+    restart: unless-stopped
+
+    networks:
+      - p2p-network
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # SERVICIO: registry
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Registry Docker local para almacenar imágenes.
+  # Este servicio almacena las imágenes Docker que construye el pipeline.
+  # ═══════════════════════════════════════════════════════════════════════════
+  registry:
+    image: registry:2
+    container_name: p2p-registry
+
+    ports:
+      - "5050:5000"
+
+    volumes:
+      - registry-data:/var/lib/registry
+
+    restart: unless-stopped
+
+    networks:
+      - p2p-network
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# REDES
+# ─────────────────────────────────────────────────────────────────────────────────
+# Red privada para que los contenedores se comuniquen entre sí.
+# ─────────────────────────────────────────────────────────────────────────────────
+networks:
+  p2p-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# VOLÚMENES
+# ─────────────────────────────────────────────────────────────────────────────────
+# Volúmenes persistentes para datos que deben sobrevivir reinicios.
+# ─────────────────────────────────────────────────────────────────────────────────
+volumes:
+  registry-data:
+    driver: local
+

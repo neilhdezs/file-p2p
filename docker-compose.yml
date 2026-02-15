@@ -1,0 +1,95 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# DOCKER COMPOSE - Desarrollo Local
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# Servicios para desarrollo/testing local.
+# Usa los mismos puertos que producción para consistencia.
+#
+# Uso:
+#   docker-compose up -d
+#   docker-compose logs -f
+#
+# Puertos:
+#   - 5080: Frontend (Nginx)
+#   - 5100: Backend (Signaling)
+#   - 5478: STUN/TURN (Coturn)
+#   - 5050: Docker Registry
+#
+# ═══════════════════════════════════════════════════════════════════════════════
+
+version: '3.8'
+
+services:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # SIGNALING SERVER
+  # ─────────────────────────────────────────────────────────────────────────────
+  signaling:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: p2p-signaling
+    ports:
+      - "5100:5100"
+    environment:
+      JAVA_OPTS: >-
+        --enable-preview
+        -XX:+UseZGC
+        -XX:+ZGenerational
+        -Xms256m
+        -Xmx512m
+        -XX:+AlwaysPreTouch
+        -Dserver.port=5100
+      SERVER_PORT: "5100"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5100/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - p2p-network
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # FRONTEND (Nginx)
+  # ─────────────────────────────────────────────────────────────────────────────
+  frontend:
+    image: nginx:alpine
+    container_name: p2p-frontend
+    ports:
+      - "5080:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      signaling:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - p2p-network
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # COTURN - STUN/TURN SERVER
+  # ─────────────────────────────────────────────────────────────────────────────
+  coturn:
+    image: coturn/coturn:4.6.2-alpine
+    container_name: p2p-coturn
+    ports:
+      - "5478:5478/udp"
+      - "5478:5478/tcp"
+      - "5200-5250:5200-5250/udp"
+    volumes:
+      - ./coturn/turnserver.conf:/etc/turnserver.conf:ro
+    command: ["-c", "/etc/turnserver.conf"]
+    restart: unless-stopped
+    networks:
+      - p2p-network
+
+networks:
+  p2p-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+

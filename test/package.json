@@ -1,0 +1,12 @@
+{
+  "name": "p2p-signaling-test",
+  "version": "1.0.0",
+  "description": "Test utilities for P2P Signaling Server",
+  "scripts": {
+    "test": "node test-signaling.js"
+  },
+  "dependencies": {
+    "ws": "^8.16.0"
+  }
+}
+
