@@ -411,6 +411,7 @@
             p2p = null;
             peers = 1;
             peerCount.textContent = '1';
+            maxPeersSelect.disabled = false;  // Habilitar selector
             // Pequeño delay para asegurar que el servidor procesa la desconexión
             await new Promise(resolve => setTimeout(resolve, 300));
         }
@@ -481,6 +482,25 @@
                     log(`Peer left: ${msg.peerId} (now ${peers}/${maxPeers} peers)`, 'warn');
                 });
 
+                // Handler para ROOM_INFO - nos dice si somos creador y el maxPeers real
+                signaling.on('ROOM_INFO', (msg) => {
+                    maxPeers = msg.maxPeers;
+                    maxPeersDisplay.textContent = maxPeers;
+                    peers = msg.currentPeers;
+                    peerCount.textContent = peers;
+
+                    if (msg.isCreator) {
+                        log(`🎉 Sala creada! Eres el creador. Max peers: ${maxPeers}`, 'success');
+                        // Deshabilitar selector de maxPeers ya que somos creador
+                        maxPeersSelect.disabled = false;
+                    } else {
+                        log(`📥 Te uniste a una sala existente. Max peers: ${maxPeers} (definido por el creador)`, 'info');
+                        // Actualizar selector para mostrar el valor real (aunque no se puede cambiar)
+                        maxPeersSelect.value = maxPeers.toString();
+                        maxPeersSelect.disabled = true;  // No puede cambiar, el creador ya lo definió
+                    }
+                });
+
                 signaling.on('ERROR', async (msg) => {
                     log(`Server error: ${msg.message}`, 'error');
 
@@ -506,6 +526,7 @@
                     p2p = null;
                     peers = 1;
                     peerCount.textContent = '1';
+                    maxPeersSelect.disabled = false;  // Habilitar selector
                     setStatus('disconnected', 'Disconnected');
                     connectBtn.textContent = 'Connect';
                     connectBtn.disabled = false;
@@ -525,7 +546,7 @@
                 peers = 1;
                 isOperationInProgress = false;  // Desbloquear después de conectar
 
-                log(`Joined room: ${roomId} (waiting for peers...)`, 'success');
+                log(`Conectando a sala: ${roomId}...`, 'info');
 
                 // Initialize P2P (not initiator by default, will initiate when peer joins)
                 p2p = new P2PConnection(signaling, false);

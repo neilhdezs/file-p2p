@@ -246,6 +246,7 @@ public final class App {
 
         // Mensajes del SERVIDOR al cliente
         ERROR,          // Notificación de error
+        ROOM_INFO,      // Información de la sala al unirse
         PEER_JOINED,    // Notificación: otro peer entró a la sala
         PEER_LEFT       // Notificación: otro peer salió de la sala
     }
@@ -295,6 +296,27 @@ public final class App {
          */
         public static ServerMessage peerLeft(String roomId, String peerId) {
             return new ServerMessage(MessageType.PEER_LEFT, roomId, "Peer left", peerId);
+        }
+    }
+
+    /**
+     * ─────────────────────────────────────────────────────────────────────────
+     * RoomInfoMessage: Información de la sala enviada al unirse
+     * ─────────────────────────────────────────────────────────────────────────
+     */
+    public record RoomInfoMessage(
+        @JsonProperty("type") MessageType type,
+        @JsonProperty("roomId") String roomId,
+        @JsonProperty("maxPeers") int maxPeers,
+        @JsonProperty("currentPeers") int currentPeers,
+        @JsonProperty("isCreator") boolean isCreator,
+        @JsonProperty("message") String message
+    ) {
+        public static RoomInfoMessage create(String roomId, int maxPeers, int currentPeers, boolean isCreator) {
+            String msg = isCreator
+                ? "Sala creada. Eres el creador."
+                : "Te has unido a una sala existente.";
+            return new RoomInfoMessage(MessageType.ROOM_INFO, roomId, maxPeers, currentPeers, isCreator, msg);
         }
     }
 
@@ -557,19 +579,27 @@ public final class App {
             // ─── Obtener o crear la sala ───
             // computeIfAbsent es atómico: si la clave no existe, ejecuta la función
             // y guarda el resultado. Si existe, devuelve el valor existente.
-            // Esto evita race conditions.
             Set<WsSession> room = ROOMS.computeIfAbsent(roomId, k -> new CopyOnWriteArraySet<>());
 
+            // ─── Determinar si es el creador (sala vacía = creador) ───
+            boolean isCreator = room.isEmpty();
+
             // ─── Determinar maxPeers para esta sala ───
-            // Si es una sala nueva y el cliente especificó maxPeers, usarlo
-            // Si la sala ya existe, usar el maxPeers guardado
-            // Si no está especificado, usar el valor por defecto
-            int maxPeersForRoom = ROOM_MAX_PEERS.computeIfAbsent(roomId, k -> {
+            // SOLO el creador puede definir maxPeers
+            // Los demás usan el valor que ya existe
+            int maxPeersForRoom;
+            if (isCreator) {
+                // Es el creador: usar su valor o el default
                 if (envelope.maxPeers() != null && envelope.maxPeers() > 0 && envelope.maxPeers() <= 100) {
-                    return envelope.maxPeers();
+                    maxPeersForRoom = envelope.maxPeers();
+                } else {
+                    maxPeersForRoom = MAX_PEERS_PER_ROOM;
                 }
-                return MAX_PEERS_PER_ROOM;
-            });
+                ROOM_MAX_PEERS.put(roomId, maxPeersForRoom);
+            } else {
+                // No es creador: usar el valor existente
+                maxPeersForRoom = ROOM_MAX_PEERS.getOrDefault(roomId, MAX_PEERS_PER_ROOM);
+            }
 
             // ─── Verificar límite de capacidad ───
             if (room.size() >= maxPeersForRoom) {
@@ -587,9 +617,6 @@ public final class App {
             }
 
             // ─── Verificación post-add (race condition) ───
-            // Podría pasar que dos peers intenten unirse simultáneamente
-            // y ambos pasen la verificación de límite.
-            // Re-verificamos después de añadir.
             if (room.size() > maxPeersForRoom) {
                 room.remove(session);
                 sendError(session, roomId,
@@ -601,8 +628,18 @@ public final class App {
             SESSION_TO_ROOM.put(session, roomId);
 
             String sessionId = getSessionId(session);
-            LOG.log(Level.INFO, "✅ Peer {0} se unió a sala {1} (total: {2} peers)",
-                    sessionId, roomId, room.size());
+            LOG.log(Level.INFO, "✅ Peer {0} se unió a sala {1} (total: {2} peers, maxPeers: {3}, isCreator: {4})",
+                    sessionId, roomId, room.size(), maxPeersForRoom, isCreator);
+
+            // ─── Enviar ROOM_INFO al peer que acaba de unirse ───
+            // Le informamos si es creador, maxPeers de la sala, y cuántos peers hay
+            try {
+                String roomInfo = JSON.writeValueAsString(
+                    RoomInfoMessage.create(roomId, maxPeersForRoom, room.size(), isCreator));
+                session.send(roomInfo, true);
+            } catch (Exception e) {
+                LOG.log(Level.WARNING, "⚠️ Error enviando ROOM_INFO: {0}", e.getMessage());
+            }
 
             // ─── Notificar al NUEVO peer de los peers que ya estaban ───
             // Esto es importante para que el frontend sepa que ya hay otros peers
