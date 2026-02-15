@@ -5,6 +5,10 @@
 # Log file
 *.log
 
+# Intellija IDEA
+*.idea/
+*.iml
+
 # BlueJ files
 *.ctxt
 
