@@ -631,8 +631,7 @@ public final class App {
             int forwarded = 0;
             for (WsSession peer : room) {
                 // No enviamos al remitente (sería un eco)
-                // También verificamos que la conexión siga abierta
-                if (peer != session && peer.isOpen()) {
+                if (peer != session) {
                     try {
                         // Enviamos el mensaje ORIGINAL, sin re-serializar
                         // true = es el último fragmento
@@ -733,7 +732,7 @@ public final class App {
 
             // Enviar a todos excepto 'exclude'
             for (WsSession peer : room) {
-                if (peer != exclude && peer.isOpen()) {
+                if (peer != exclude) {
                     try {
                         peer.send(json, true);
                     } catch (Exception e) {
@@ -822,14 +821,12 @@ public final class App {
         // ─────────────────────────────────────────────────────────────────────
         // WebServer.builder() crea un builder para configurar el servidor.
         // - port(): Puerto donde escuchar
-        // - addRouting(): Añade rutas WebSocket
-        // - routing(): Añade rutas HTTP normales
+        // - routing(): Añade rutas HTTP y WebSocket
         // - build(): Crea el servidor
         // - start(): Lo arranca
 
         WebServer server = WebServer.builder()
                 .port(SERVER_PORT)
-                .addRouting(wsRouting)
                 // ─────────────────────────────────────────────────────────────
                 // Rutas HTTP (health checks, stats)
                 // ─────────────────────────────────────────────────────────────
@@ -859,6 +856,8 @@ public final class App {
                                     io.helidon.http.HeaderValues.CONTENT_TYPE_JSON);
                             res.send(stats);
                         })
+                        // Registrar WebSocket routing
+                        .register(wsRouting)
                 )
                 .build()
                 .start();
