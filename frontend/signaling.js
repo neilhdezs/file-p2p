@@ -215,6 +215,19 @@ class P2PConnection {
         // Connection state logging
         this.pc.onconnectionstatechange = () => {
             console.log('[WebRTC] Connection state:', this.pc.connectionState);
+            if (this.pc.connectionState === 'connected') {
+                console.log('[WebRTC] ✅ Peers connected!');
+            } else if (this.pc.connectionState === 'failed') {
+                console.error('[WebRTC] ❌ Connection failed');
+            }
+        };
+
+        this.pc.oniceconnectionstatechange = () => {
+            console.log('[WebRTC] ICE connection state:', this.pc.iceConnectionState);
+        };
+
+        this.pc.onsignalingstatechange = () => {
+            console.log('[WebRTC] Signaling state:', this.pc.signalingState);
         };
 
         // DataChannel handling (for receiver)
@@ -232,7 +245,11 @@ class P2PConnection {
     // Método para convertirse en initiator y enviar OFFER
     async becomeInitiator() {
         if (this.isInitiator) {
-            console.log('[WebRTC] Already initiator');
+            console.log('[WebRTC] Already initiator, skipping');
+            return;
+        }
+        if (this.dataChannel && this.dataChannel.readyState === 'open') {
+            console.log('[WebRTC] DataChannel already open, skipping');
             return;
         }
         this.isInitiator = true;
@@ -241,17 +258,23 @@ class P2PConnection {
     }
 
     async _createDataChannelAndOffer() {
-        if (!this.dataChannel) {
-            this.dataChannel = this.pc.createDataChannel('fileTransfer', {
-                ordered: true,  // Guaranteed order for file integrity
-            });
-            this._setupDataChannel(this.dataChannel);
-        }
+        try {
+            if (!this.dataChannel) {
+                console.log('[WebRTC] Creating DataChannel...');
+                this.dataChannel = this.pc.createDataChannel('fileTransfer', {
+                    ordered: true,
+                });
+                this._setupDataChannel(this.dataChannel);
+            }
 
-        const offer = await this.pc.createOffer();
-        await this.pc.setLocalDescription(offer);
-        this.signaling.sendOffer(offer);
-        console.log('[WebRTC] Offer sent');
+            console.log('[WebRTC] Creating offer...');
+            const offer = await this.pc.createOffer();
+            await this.pc.setLocalDescription(offer);
+            this.signaling.sendOffer(offer);
+            console.log('[WebRTC] Offer sent');
+        } catch (e) {
+            console.error('[WebRTC] Error creating offer:', e);
+        }
     }
 
     _setupSignalingHandlers() {
@@ -297,7 +320,7 @@ class P2PConnection {
         this.dataChannel.binaryType = 'arraybuffer';
 
         this.dataChannel.onopen = () => {
-            console.log('[DataChannel] Open');
+            console.log('[DataChannel] ✅ OPEN - Ready to transfer files!');
         };
 
         this.dataChannel.onclose = () => {
@@ -307,6 +330,9 @@ class P2PConnection {
         this.dataChannel.onerror = (error) => {
             console.error('[DataChannel] Error:', error);
         };
+
+        // Log state changes
+        console.log(`[DataChannel] Created, initial state: ${channel.readyState}`);
 
         // File receiving logic
         this._receiveBuffer = [];

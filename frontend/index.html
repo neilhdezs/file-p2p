@@ -365,6 +365,7 @@
         let peers = 1;
         let maxPeers = 2;
         let knownPeers = new Set();  // Peers que ya conocemos (para evitar contar doble)
+        let p2pInitiated = false;  // Flag para evitar múltiples inicios de P2P
 
         // Detectar navegador para debug
         function getBrowserName() {
@@ -411,7 +412,8 @@
             signaling = null;
             p2p = null;
             peers = 1;
-            knownPeers.clear();  // Limpiar set de peers conocidos
+            knownPeers.clear();
+            p2pInitiated = false;  // Resetear flag
             peerCount.textContent = '1';
             maxPeersSelect.disabled = false;
             // Pequeño delay para asegurar que el servidor procesa la desconexión
@@ -515,11 +517,14 @@
 
                     log(`✨ Peer: ${peerId} (${peers}/${maxPeers})`, 'success');
 
-                    // Si hay al menos 2 peers y el DataChannel no está abierto, iniciar conexión
-                    // Solo el que YA estaba en la sala (recibe PEER_JOINED de alguien nuevo) inicia
-                    if (peers >= 2 && p2p && (!p2p.dataChannel || p2p.dataChannel.readyState !== 'open')) {
-                        log('🔗 Iniciando conexión P2P con nuevo peer...', 'info');
-                        p2p.becomeInitiator();  // Enviar OFFER
+                    // Iniciar conexión P2P solo UNA vez con el primer peer que llega
+                    // Si ya iniciamos o el DataChannel está abierto, no hacer nada
+                    if (!p2pInitiated && peers >= 2 && p2p) {
+                        if (!p2p.dataChannel || p2p.dataChannel.readyState === 'closed') {
+                            log('🔗 Iniciando conexión P2P con peer...', 'info');
+                            p2pInitiated = true;
+                            p2p.becomeInitiator();
+                        }
                     }
                 });
 
