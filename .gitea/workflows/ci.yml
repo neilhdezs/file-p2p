@@ -56,15 +56,20 @@ jobs:
       # ─────────────────────────────────────────────────────────────────────────
       - name: "📤 Copiar archivos al servidor"
         run: |
+          # Crear directorio en el servidor
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
           
-          rsync -avz --delete \
-            --exclude '.git' \
-            --exclude '.gitea' \
-            --exclude '.idea' \
-            --exclude 'target' \
-            --exclude 'test/node_modules' \
-            ./ ${{ env.SERVER_USER }}@${{ env.SERVER_IP }}:${{ env.DEPLOY_PATH }}/
+          # Crear tarball excluyendo archivos innecesarios
+          tar --exclude='.git' \
+              --exclude='.gitea' \
+              --exclude='.idea' \
+              --exclude='target' \
+              --exclude='test/node_modules' \
+              -czf /tmp/deploy.tar.gz .
+          
+          # Copiar y extraer en el servidor
+          scp /tmp/deploy.tar.gz ${{ env.SERVER_USER }}@${{ env.SERVER_IP }}:${{ env.DEPLOY_PATH }}/
+          ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "cd ${{ env.DEPLOY_PATH }} && tar -xzf deploy.tar.gz && rm deploy.tar.gz"
 
       # ─────────────────────────────────────────────────────────────────────────
       # 4. Build y Deploy en el servidor
