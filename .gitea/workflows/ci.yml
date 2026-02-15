@@ -27,7 +27,8 @@ on:
 
 env:
   SERVER_IP: "192.168.1.24"
-  DEPLOY_PATH: "/opt/p2p-signaling"
+  SERVER_USER: "nhsserver"
+  DEPLOY_PATH: "/home/nhsserver/p2p-signaling"
 
 jobs:
   # ═══════════════════════════════════════════════════════════════════════════
@@ -60,7 +61,7 @@ jobs:
       - name: "📤 Copiar archivos al servidor"
         run: |
           # Crear directorio en el servidor
-          ssh root@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
+          ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
           
           # Copiar todo el proyecto
           rsync -avz --delete \
@@ -69,15 +70,15 @@ jobs:
             --exclude '.idea' \
             --exclude 'target' \
             --exclude 'test/node_modules' \
-            ./ root@${{ env.SERVER_IP }}:${{ env.DEPLOY_PATH }}/
+            ./ ${{ env.SERVER_USER }}@${{ env.SERVER_IP }}:${{ env.DEPLOY_PATH }}/
 
       # ─────────────────────────────────────────────────────────────────────────
       # 4. Build y Deploy en el servidor
       # ─────────────────────────────────────────────────────────────────────────
       - name: "🐳 Build y arrancar servicios"
         run: |
-          ssh root@${{ env.SERVER_IP }} << 'DEPLOY_SCRIPT'
-            cd /opt/p2p-signaling
+          ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} << 'DEPLOY_SCRIPT'
+            cd $HOME/p2p-signaling
             
             echo "═══════════════════════════════════════════════════════════"
             echo "  Construyendo imagen Docker..."
