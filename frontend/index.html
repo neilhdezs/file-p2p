@@ -370,6 +370,9 @@
         // Generate random room ID
         roomIdInput.value = 'room-' + Math.random().toString(36).substring(2, 8);
 
+        // Flag para evitar operaciones simultáneas
+        let isOperationInProgress = false;
+
         // Logging
         function log(message, type = 'info') {
             const entry = document.createElement('div');
@@ -386,8 +389,30 @@
             statusText.textContent = text;
         }
 
+        // Función para limpiar todo el estado
+        async function cleanupConnection() {
+            if (signaling) {
+                signaling.close();
+            }
+            if (p2p) {
+                p2p.close();
+            }
+            signaling = null;
+            p2p = null;
+            peers = 1;
+            peerCount.textContent = '1';
+            // Pequeño delay para asegurar que el servidor procesa la desconexión
+            await new Promise(resolve => setTimeout(resolve, 300));
+        }
+
         // Connect button handler
         connectBtn.addEventListener('click', async () => {
+            // Evitar clicks mientras hay operación en curso
+            if (isOperationInProgress) {
+                log('Operation in progress, please wait...', 'warn');
+                return;
+            }
+
             const roomId = roomIdInput.value.trim();
             if (!roomId) {
                 log('Please enter a Room ID', 'error');
@@ -395,21 +420,26 @@
             }
 
             if (signaling) {
-                // Disconnect - cerrar antes de poner a null
-                signaling.close();
-                p2p?.close();
-                signaling = null;
-                p2p = null;
-                peers = 1;  // Reset contador
-                peerCount.textContent = '1';
+                // === DISCONNECT ===
+                isOperationInProgress = true;
+                connectBtn.disabled = true;
+                connectBtn.textContent = 'Disconnecting...';
+
+                await cleanupConnection();
+
                 setStatus('disconnected', 'Disconnected');
                 connectBtn.textContent = 'Connect';
                 transferCard.style.display = 'none';
                 peerStatus.style.display = 'none';
                 log('Disconnected');
+
+                connectBtn.disabled = false;
+                isOperationInProgress = false;
                 return;
             }
 
+            // === CONNECT ===
+            isOperationInProgress = true;
             try {
                 setStatus('connecting', 'Connecting...');
                 connectBtn.disabled = true;
@@ -450,6 +480,7 @@
                 peerStatus.style.display = 'block';
                 peerCount.textContent = '1';
                 peers = 1;
+                isOperationInProgress = false;  // Desbloquear después de conectar
 
                 log(`Joined room: ${roomId} (waiting for peers...)`, 'success');
 
@@ -463,6 +494,7 @@
                 connectBtn.textContent = 'Connect';
                 connectBtn.disabled = false;
                 signaling = null;
+                isOperationInProgress = false;
             }
         });
 
