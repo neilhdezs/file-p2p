@@ -282,8 +282,8 @@ file-p2p/
 │
 ├── pom.xml                            # Configuración Maven (dependencias Java)
 ├── Dockerfile                         # Cómo construir la imagen Docker
-├── docker-compose.yml                 # Desarrollo local
-├── docker-compose.prod.yml            # Producción
+├── docker-compose.yml                 # Servicios Docker
+├── docker-compose.yml                 # Servicios Docker (dev y prod)
 ├── run.sh                             # Script para ejecutar localmente
 └── README.md                          # Este archivo
 ```

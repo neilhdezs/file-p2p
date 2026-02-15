@@ -1,19 +1,29 @@
 # ═══════════════════════════════════════════════════════════════════════════════
-# DOCKER COMPOSE - Desarrollo Local
+# DOCKER COMPOSE - P2P Signaling Server
 # ═══════════════════════════════════════════════════════════════════════════════
 #
-# Servicios para desarrollo/testing local.
-# Usa los mismos puertos que producción para consistencia.
+# Archivo único para desarrollo y producción.
+# El pipeline de Gitea Actions usa este mismo archivo.
 #
 # Uso:
-#   docker-compose up -d
-#   docker-compose logs -f
+#   docker compose up -d        # Arrancar servicios
+#   docker compose logs -f      # Ver logs
+#   docker compose down         # Parar servicios
+#
+# Servicios:
+#   - signaling: Servidor WebSocket (Java 25 + Helidon)
+#   - frontend:  Nginx sirviendo archivos estáticos
+#   - coturn:    Servidor STUN/TURN para NAT traversal
 #
 # Puertos:
 #   - 5080: Frontend (Nginx)
-#   - 5100: Backend (Signaling)
+#   - 5100: Backend (Signaling WebSocket)
 #   - 5478: STUN/TURN (Coturn)
-#   - 5050: Docker Registry
+#
+# URLs:
+#   - http://192.168.1.24:5080       → Frontend
+#   - ws://192.168.1.24:5100/ws/...  → WebSocket
+#   - http://192.168.1.24:5100/health → Health check
 #
 # ═══════════════════════════════════════════════════════════════════════════════
 
@@ -24,6 +34,9 @@ services:
   # SIGNALING SERVER
   # ─────────────────────────────────────────────────────────────────────────────
   signaling:
+    # En desarrollo: construye la imagen desde Dockerfile
+    # En producción: usa la imagen pre-construida
+    image: p2p-signaling:latest
     build:
       context: .
       dockerfile: Dockerfile

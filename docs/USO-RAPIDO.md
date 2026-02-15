@@ -282,10 +282,10 @@ docker logs -f p2p-frontend
 docker logs -f p2p-coturn
 
 # Reiniciar servicios
-docker-compose -f docker-compose.prod.yml restart
+docker compose restart
 
 # Parar todo
-docker-compose -f docker-compose.prod.yml down
+docker compose down
 
 # Limpiar imágenes antiguas
 docker image prune -f

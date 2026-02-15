@@ -199,7 +199,7 @@ sudo systemctl restart docker
 sudo mkdir -p /opt/p2p-signaling
 ```
 
-El registry se arrancará automáticamente como parte del `docker-compose.prod.yml` en el primer deploy.
+No necesitas configurar un registry externo. El pipeline construye la imagen directamente en el servidor.
 
 ---
 

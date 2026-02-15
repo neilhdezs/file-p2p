@@ -1,4 +1,4 @@
-..#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
  * P2P Signaling Server - Protocol Test Script
@@ -13,7 +13,7 @@
 
 const WebSocket = require('ws');
 
-const SERVER_URL = process.argv[2] || 'ws://localhost:8080/ws/signaling';
+const SERVER_URL = process.argv[2] || 'ws://localhost:5100/ws/signaling';
 const ROOM_ID = 'test-room-' + Date.now();
 
 console.log('═══════════════════════════════════════════════════════════════');

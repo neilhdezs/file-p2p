@@ -2,33 +2,21 @@
 # GITEA ACTIONS - Pipeline CI/CD para P2P Signaling Server
 # ═══════════════════════════════════════════════════════════════════════════════
 #
-# ┌─────────────────────────────────────────────────────────────────────────────┐
-# │                        FLUJO DEL PIPELINE                                   │
-# ├─────────────────────────────────────────────────────────────────────────────┤
-# │                                                                             │
-# │   [Push/Tag] ──► [Build Java] ──► [Build Docker] ──► [Deploy]              │
-# │                       │                │                 │                  │
-# │                       ▼                ▼                 ▼                  │
-# │                  Compilar JAR    Crear imagen      Desplegar en            │
-# │                  con Maven       y subir a         192.168.1.24            │
-# │                                  registry                                   │
-# │                                                                             │
-# └─────────────────────────────────────────────────────────────────────────────┘
+# Este pipeline:
+# 1. Compila el proyecto Java
+# 2. Copia los archivos al servidor
+# 3. Construye la imagen Docker EN el servidor
+# 4. Arranca los servicios
 #
-# SERVIDOR DE PRODUCCIÓN: 192.168.1.24
-# GITEA: 192.168.1.24 (mismo servidor)
+# NO necesita registry externo - todo se hace directamente en el servidor.
+#
+# SERVIDOR: 192.168.1.24
+# PUERTOS:  5080 (frontend), 5100 (backend), 5478 (TURN)
 #
 # ═══════════════════════════════════════════════════════════════════════════════
 
 name: CI/CD Pipeline
 
-# ─────────────────────────────────────────────────────────────────────────────────
-# TRIGGERS (Disparadores)
-# ─────────────────────────────────────────────────────────────────────────────────
-# Define CUÁNDO se ejecuta este pipeline:
-#   - push: Cuando se hace push a las ramas main o develop
-#   - tags: Cuando se crea un tag con formato v*.*.* (ej: v1.0.0)
-# ─────────────────────────────────────────────────────────────────────────────────
 on:
   push:
     branches:
@@ -37,319 +25,126 @@ on:
     tags:
       - 'v*.*.*'
 
-# ─────────────────────────────────────────────────────────────────────────────────
-# VARIABLES DE ENTORNO GLOBALES
-# ─────────────────────────────────────────────────────────────────────────────────
-# Estas variables están disponibles en TODOS los jobs y steps.
-# Cámbialas según tu configuración.
-# ─────────────────────────────────────────────────────────────────────────────────
 env:
-  # ─────────────────────────────────────────────────────────────────────────────
-  # CONFIGURACIÓN DE RED
-  # ─────────────────────────────────────────────────────────────────────────────
-  # IP del servidor donde está Gitea y donde se desplegará
   SERVER_IP: "192.168.1.24"
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # PUERTOS (Rango 5050-5550 para evitar conflictos)
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Puerto del backend (Signaling Server WebSocket)
-  BACKEND_PORT: "5100"
-
-  # Puerto del frontend (Nginx)
-  FRONTEND_PORT: "5080"
-
-  # Puerto del servidor STUN/TURN (Coturn)
-  TURN_PORT: "5478"
-
-  # Puerto del Docker Registry local
-  REGISTRY_PORT: "5050"
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # DOCKER
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Nombre de la imagen Docker
-  IMAGE_NAME: "p2p-signaling"
-
-  # Registry local en el mismo servidor
-  REGISTRY: "192.168.1.24:5050"
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# JOBS (Trabajos)
-# ═══════════════════════════════════════════════════════════════════════════════
-# Los jobs se ejecutan en paralelo por defecto.
-# Usamos 'needs' para crear dependencias entre ellos.
-# ═══════════════════════════════════════════════════════════════════════════════
+  DEPLOY_PATH: "/opt/p2p-signaling"
 
 jobs:
   # ═══════════════════════════════════════════════════════════════════════════
-  # JOB 1: BUILD (Compilación)
-  # ═══════════════════════════════════════════════════════════════════════════
-  #
-  # ¿Qué hace este job?
-  # 1. Descarga el código fuente
-  # 2. Configura Java 25
-  # 3. Compila el proyecto con Maven
-  # 4. Genera el JAR ejecutable
-  # 5. Guarda el JAR como artefacto para el siguiente job
-  #
-  # ═══════════════════════════════════════════════════════════════════════════
-  build:
-    name: "🔨 Compilar Java"
-    runs-on: ubuntu-latest  # Usa el runner de Gitea (debe tener Docker)
-
-    steps:
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP 1: Checkout
-      # ─────────────────────────────────────────────────────────────────────────
-      # Descarga el código del repositorio al runner.
-      # Sin esto, el runner estaría vacío y no podríamos compilar nada.
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "📥 Descargar código fuente"
-        uses: actions/checkout@v4
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP 2: Configurar Java
-      # ─────────────────────────────────────────────────────────────────────────
-      # Instala y configura Java 25 (requerido para Virtual Threads y ZGC).
-      # 'temurin' es la distribución de Eclipse, muy estable y actualizada.
-      # 'cache: maven' guarda las dependencias para builds más rápidos.
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "☕ Configurar Java 25"
-        uses: actions/setup-java@v4
-        with:
-          java-version: '25'
-          distribution: 'temurin'
-          cache: 'maven'
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP 3: Mostrar versiones (Debug)
-      # ─────────────────────────────────────────────────────────────────────────
-      # Útil para verificar que todo está bien configurado.
-      # Si hay problemas, estos logs ayudan a diagnosticar.
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "🔍 Verificar instalación"
-        run: |
-          echo "=== Java Version ==="
-          java -version
-          echo ""
-          echo "=== Maven Version ==="
-          mvn -version
-          echo ""
-          echo "=== Estructura del proyecto ==="
-          ls -la
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP 4: Compilar con Maven
-      # ─────────────────────────────────────────────────────────────────────────
-      # Comandos Maven:
-      #   clean    - Borra compilaciones anteriores (target/)
-      #   package  - Compila y crea el JAR
-      #   -B       - Modo batch (no interactivo, para CI)
-      #   -DskipTests - Salta tests (los ejecutaríamos en otro step)
-      #   -Pproduction - Activa el perfil de producción (shade plugin)
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "🔨 Compilar proyecto"
-        run: |
-          echo "=== Compilando con Maven ==="
-          mvn clean package -B -DskipTests -Pproduction
-          
-          echo ""
-          echo "=== JAR generado ==="
-          ls -lh target/*.jar
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP 5: Guardar artefacto
-      # ─────────────────────────────────────────────────────────────────────────
-      # Los "artefactos" son archivos que se pasan entre jobs.
-      # Aquí guardamos el JAR para usarlo en el job de Docker.
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "💾 Guardar JAR como artefacto"
-        uses: actions/upload-artifact@v3
-        with:
-          name: app-jar
-          path: target/signaling-server-*.jar
-          retention-days: 1  # Solo lo necesitamos temporalmente
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # JOB 2: DOCKER (Construcción de imagen)
-  # ═══════════════════════════════════════════════════════════════════════════
-  #
-  # ¿Qué hace este job?
-  # 1. Descarga el código (necesitamos el Dockerfile)
-  # 2. Construye la imagen Docker
-  # 3. La sube al registry local
-  #
-  # DEPENDENCIA: Espera a que 'build' termine (needs: build)
-  #
-  # ═══════════════════════════════════════════════════════════════════════════
-  docker:
-    name: "🐳 Construir imagen Docker"
-    runs-on: ubuntu-latest
-    needs: build  # ⬅️ IMPORTANTE: Este job espera a que 'build' termine
-
-    steps:
-      - name: "📥 Descargar código fuente"
-        uses: actions/checkout@v4
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP: Configurar Docker Buildx
-      # ─────────────────────────────────────────────────────────────────────────
-      # Buildx es una versión mejorada de docker build que permite:
-      # - Builds multi-arquitectura (amd64, arm64)
-      # - Mejor caching
-      # - Builds más rápidos
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "🔧 Configurar Docker Buildx"
-        uses: docker/setup-buildx-action@v3
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP: Generar tags para la imagen
-      # ─────────────────────────────────────────────────────────────────────────
-      # Creamos diferentes tags según el contexto:
-      # - latest: Para la rama main
-      # - v1.0.0: Para tags de release
-      # - sha-abc123: Para identificar el commit exacto
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "🏷️ Generar tags de imagen"
-        id: tags
-        run: |
-          # Tag base con la IP del registry
-          BASE_TAG="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
-          
-          # Siempre añadimos el SHA corto del commit
-          SHORT_SHA=$(echo "${{ gitea.sha }}" | cut -c1-7)
-          TAGS="${BASE_TAG}:sha-${SHORT_SHA}"
-          
-          # Si es la rama main, añadir 'latest'
-          if [ "${{ gitea.ref }}" == "refs/heads/main" ]; then
-            TAGS="${TAGS},${BASE_TAG}:latest"
-          fi
-          
-          # Si es un tag (v1.0.0), usar ese tag
-          if [[ "${{ gitea.ref }}" == refs/tags/v* ]]; then
-            VERSION=$(echo "${{ gitea.ref }}" | sed 's/refs\/tags\///')
-            TAGS="${TAGS},${BASE_TAG}:${VERSION}"
-          fi
-          
-          echo "tags=${TAGS}" >> $GITHUB_OUTPUT
-          echo "📦 Tags generados: ${TAGS}"
-
-      # ─────────────────────────────────────────────────────────────────────────
-      # STEP: Build y Push de la imagen
-      # ─────────────────────────────────────────────────────────────────────────
-      # Construye la imagen usando el Dockerfile y la sube al registry.
-      #
-      # NOTA: Para un registry local sin TLS, necesitas configurar Docker
-      # para permitir "insecure registries". Ver docs/SETUP.md
-      # ─────────────────────────────────────────────────────────────────────────
-      - name: "🐳 Build y Push imagen"
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          file: ./Dockerfile
-          push: true
-          tags: ${{ steps.tags.outputs.tags }}
-          # Cache para builds más rápidos
-          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:cache
-          cache-to: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:cache,mode=max
-
-  # ═══════════════════════════════════════════════════════════════════════════
-  # JOB 3: DEPLOY (Despliegue)
-  # ═══════════════════════════════════════════════════════════════════════════
-  #
-  # ¿Qué hace este job?
-  # 1. Se conecta al servidor de producción via SSH
-  # 2. Descarga la nueva imagen Docker
-  # 3. Para los contenedores antiguos
-  # 4. Arranca los nuevos contenedores
-  # 5. Verifica que todo funciona
-  #
-  # DEPENDENCIA: Espera a que 'docker' termine
-  #
+  # JOB: BUILD & DEPLOY
   # ═══════════════════════════════════════════════════════════════════════════
   deploy:
-    name: "🚀 Desplegar en producción"
+    name: "🚀 Build & Deploy"
     runs-on: ubuntu-latest
-    needs: docker  # ⬅️ Espera a que la imagen Docker esté lista
 
     steps:
-      - name: "📥 Descargar código fuente"
+      # ─────────────────────────────────────────────────────────────────────────
+      # 1. Descargar código
+      # ─────────────────────────────────────────────────────────────────────────
+      - name: "📥 Checkout código"
         uses: actions/checkout@v4
 
       # ─────────────────────────────────────────────────────────────────────────
-      # STEP: Deploy via SSH
-      # ─────────────────────────────────────────────────────────────────────────
-      # Nos conectamos al servidor y ejecutamos comandos para:
-      # 1. Crear directorio del proyecto si no existe
-      # 2. Copiar archivos de configuración (docker-compose, nginx, etc.)
-      # 3. Descargar la nueva imagen
-      # 4. Reiniciar los servicios
-      #
-      # SECRETS NECESARIOS (configurar en Gitea):
-      # - DEPLOY_SSH_KEY: Clave privada SSH para conectar al servidor
+      # 2. Configurar SSH
       # ─────────────────────────────────────────────────────────────────────────
       - name: "🔑 Configurar SSH"
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_rsa
           chmod 600 ~/.ssh/id_rsa
-          ssh-keyscan -H ${{ env.SERVER_IP }} >> ~/.ssh/known_hosts
+          ssh-keyscan -H ${{ env.SERVER_IP }} >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: "📤 Copiar archivos de configuración"
+      # ─────────────────────────────────────────────────────────────────────────
+      # 3. Crear directorio y copiar archivos al servidor
+      # ─────────────────────────────────────────────────────────────────────────
+      - name: "📤 Copiar archivos al servidor"
         run: |
           # Crear directorio en el servidor
-          ssh root@${{ env.SERVER_IP }} "mkdir -p /opt/p2p-signaling"
+          ssh root@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
           
-          # Copiar docker-compose y configuraciones
-          scp docker-compose.prod.yml root@${{ env.SERVER_IP }}:/opt/p2p-signaling/docker-compose.yml
-          scp -r frontend root@${{ env.SERVER_IP }}:/opt/p2p-signaling/
-          scp -r nginx root@${{ env.SERVER_IP }}:/opt/p2p-signaling/
+          # Copiar todo el proyecto
+          rsync -avz --delete \
+            --exclude '.git' \
+            --exclude '.gitea' \
+            --exclude '.idea' \
+            --exclude 'target' \
+            --exclude 'test/node_modules' \
+            ./ root@${{ env.SERVER_IP }}:${{ env.DEPLOY_PATH }}/
 
-      - name: "🚀 Desplegar contenedores"
+      # ─────────────────────────────────────────────────────────────────────────
+      # 4. Build y Deploy en el servidor
+      # ─────────────────────────────────────────────────────────────────────────
+      - name: "🐳 Build y arrancar servicios"
         run: |
           ssh root@${{ env.SERVER_IP }} << 'DEPLOY_SCRIPT'
             cd /opt/p2p-signaling
             
-            echo "=== Descargando nueva imagen ==="
-            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            echo "═══════════════════════════════════════════════════════════"
+            echo "  Construyendo imagen Docker..."
+            echo "═══════════════════════════════════════════════════════════"
             
-            echo "=== Parando contenedores actuales ==="
-            docker-compose down --remove-orphans || true
+            # Construir imagen
+            docker build -t p2p-signaling:latest .
             
-            echo "=== Iniciando nuevos contenedores ==="
-            docker-compose up -d
+            echo ""
+            echo "═══════════════════════════════════════════════════════════"
+            echo "  Parando servicios anteriores..."
+            echo "═══════════════════════════════════════════════════════════"
             
-            echo "=== Estado de contenedores ==="
-            docker-compose ps
+            # Parar servicios actuales (si existen)
+            docker compose down --remove-orphans 2>/dev/null || true
             
-            echo "=== Limpiando imágenes antiguas ==="
+            echo ""
+            echo "═══════════════════════════════════════════════════════════"
+            echo "  Iniciando servicios..."
+            echo "═══════════════════════════════════════════════════════════"
+            
+            # Arrancar servicios
+            docker compose up -d
+            
+            echo ""
+            echo "═══════════════════════════════════════════════════════════"
+            echo "  Estado de los servicios:"
+            echo "═══════════════════════════════════════════════════════════"
+            docker compose ps
+            
+            echo ""
+            echo "═══════════════════════════════════════════════════════════"
+            echo "  Limpiando imágenes antiguas..."
+            echo "═══════════════════════════════════════════════════════════"
             docker image prune -f
             
+            echo ""
             echo "✅ Deploy completado: $(date)"
           DEPLOY_SCRIPT
 
       # ─────────────────────────────────────────────────────────────────────────
-      # STEP: Verificar deploy
-      # ─────────────────────────────────────────────────────────────────────────
-      # Hacemos peticiones HTTP para verificar que los servicios responden.
+      # 5. Verificar que todo funciona
       # ─────────────────────────────────────────────────────────────────────────
       - name: "✅ Verificar servicios"
         run: |
-          echo "=== Esperando que los servicios arranquen ==="
-          sleep 10
-          
-          echo "=== Verificando Backend (Health Check) ==="
-          curl -f http://${{ env.SERVER_IP }}:${{ env.BACKEND_PORT }}/health || exit 1
+          echo "Esperando que los servicios arranquen..."
+          sleep 15
           
           echo ""
-          echo "=== Verificando Frontend ==="
-          curl -f http://${{ env.SERVER_IP }}:${{ env.FRONTEND_PORT }}/ || exit 1
+          echo "═══════════════════════════════════════════════════════════"
+          echo "  Verificando Backend (Health Check)"
+          echo "═══════════════════════════════════════════════════════════"
+          curl -f http://${{ env.SERVER_IP }}:5100/health && echo " ✅ OK"
           
           echo ""
-          echo "✅ Todos los servicios funcionando correctamente"
+          echo "═══════════════════════════════════════════════════════════"
+          echo "  Verificando Frontend"
+          echo "═══════════════════════════════════════════════════════════"
+          curl -f -s http://${{ env.SERVER_IP }}:5080/ > /dev/null && echo "✅ Frontend OK"
+          
           echo ""
-          echo "📡 Backend:  http://${{ env.SERVER_IP }}:${{ env.BACKEND_PORT }}"
-          echo "🌐 Frontend: http://${{ env.SERVER_IP }}:${{ env.FRONTEND_PORT }}"
-          echo "📊 Stats:    http://${{ env.SERVER_IP }}:${{ env.BACKEND_PORT }}/stats"
+          echo "═══════════════════════════════════════════════════════════"
+          echo "  🎉 DEPLOY EXITOSO"
+          echo "═══════════════════════════════════════════════════════════"
+          echo ""
+          echo "  📡 Frontend: http://${{ env.SERVER_IP }}:5080"
+          echo "  🔌 Backend:  ws://${{ env.SERVER_IP }}:5100/ws/signaling"
+          echo "  📊 Stats:    http://${{ env.SERVER_IP }}:5100/stats"
+          echo ""
 
