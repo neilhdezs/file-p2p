@@ -807,21 +807,12 @@ public final class App {
         printBanner();
 
         // ─────────────────────────────────────────────────────────────────────
-        // Configurar rutas WebSocket
-        // ─────────────────────────────────────────────────────────────────────
-        // WsRouting define qué listener maneja qué path.
-        // Aquí registramos SignalingListener en /ws/signaling
-
-        WsRouting wsRouting = WsRouting.builder()
-                .endpoint("/ws/signaling", new SignalingListener())
-                .build();
-
-        // ─────────────────────────────────────────────────────────────────────
         // Crear y arrancar el servidor
         // ─────────────────────────────────────────────────────────────────────
         // WebServer.builder() crea un builder para configurar el servidor.
         // - port(): Puerto donde escuchar
-        // - routing(): Añade rutas HTTP y WebSocket
+        // - routing(): Añade rutas HTTP
+        // - addRouting(): Añade routing WebSocket
         // - build(): Crea el servidor
         // - start(): Lo arranca
 
@@ -856,9 +847,13 @@ public final class App {
                                     io.helidon.http.HeaderValues.CONTENT_TYPE_JSON);
                             res.send(stats);
                         })
-                        // Registrar WebSocket routing
-                        .register(wsRouting)
                 )
+                // ─────────────────────────────────────────────────────────────
+                // Rutas WebSocket
+                // ─────────────────────────────────────────────────────────────
+                .addRouting(WsRouting.builder()
+                        .endpoint("/ws/signaling", new SignalingListener())
+                        .build())
                 .build()
                 .start();
 
