@@ -471,6 +471,23 @@
                     log(`Server error: ${msg.message}`, 'error');
                 });
 
+                // Handler para cuando el WebSocket se cierra inesperadamente
+                signaling.on('DISCONNECTED', (event) => {
+                    log(`WebSocket closed (code: ${event.code})`, 'warn');
+                    // Limpiar estado
+                    signaling = null;
+                    p2p?.close();
+                    p2p = null;
+                    peers = 1;
+                    peerCount.textContent = '1';
+                    setStatus('disconnected', 'Disconnected');
+                    connectBtn.textContent = 'Connect';
+                    connectBtn.disabled = false;
+                    transferCard.style.display = 'none';
+                    peerStatus.style.display = 'none';
+                    isOperationInProgress = false;
+                });
+
                 await signaling.connect();
 
                 setStatus('connected', 'Connected');

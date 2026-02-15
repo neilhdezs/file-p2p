@@ -75,21 +75,11 @@ const DEFAULT_CONFIG = {
     BUFFER_LOW_THRESHOLD: 256 * 1024,        // 256KB
 
     // ─────────────────────────────────────────────────────────────────────────
+    // ─────────────────────────────────────────────────────────────────────────
     // Tamaño de chunk para transferencia de archivos
     // ─────────────────────────────────────────────────────────────────────────
-    // Los archivos se envían en trozos (chunks) de este tamaño.
     // 64KB es un buen balance entre rendimiento y uso de memoria.
     CHUNK_SIZE: 64 * 1024,                   // 64KB
-
-    // ─────────────────────────────────────────────────────────────────────────
-    // Configuración de reconexión automática
-    // ─────────────────────────────────────────────────────────────────────────
-    // Si la conexión WebSocket se pierde, intentamos reconectar automáticamente.
-    // Usamos "exponential backoff": cada intento espera más tiempo.
-    // Ejemplo: 1s, 2s, 4s, 8s, 16s, 30s, 30s, 30s...
-    RECONNECT_INITIAL_DELAY: 1000,           // 1 segundo
-    RECONNECT_MAX_DELAY: 30000,              // 30 segundos máximo
-    RECONNECT_MULTIPLIER: 2,                 // Multiplicador (2 = duplicar cada vez)
 };
 
 // Merge con configuración personalizada (si existe)
@@ -103,19 +93,21 @@ class SignalingClient {
     constructor(roomId) {
         this.roomId = roomId;
         this.ws = null;
-        this.reconnectDelay = CONFIG.RECONNECT_INITIAL_DELAY;
         this.handlers = new Map();
-        this.shouldReconnect = true;  // Control de reconexión
+        this.isConnected = false;
     }
 
     connect() {
         return new Promise((resolve, reject) => {
-            this.shouldReconnect = true;
+            if (this.ws) {
+                this.ws.close();
+            }
+
             this.ws = new WebSocket(CONFIG.SIGNALING_URL);
 
             this.ws.onopen = () => {
                 console.log('[Signaling] Connected');
-                this.reconnectDelay = CONFIG.RECONNECT_INITIAL_DELAY;
+                this.isConnected = true;
                 this.join();
                 resolve();
             };
@@ -132,13 +124,15 @@ class SignalingClient {
 
             this.ws.onclose = (event) => {
                 console.log('[Signaling] Disconnected:', event.code, event.reason);
-                if (this.shouldReconnect) {
-                    this._scheduleReconnect();
-                }
+                this.isConnected = false;
+                // NO reconectar automáticamente - el usuario debe hacerlo manualmente
+                const handler = this.handlers.get('DISCONNECTED');
+                if (handler) handler({ code: event.code, reason: event.reason });
             };
 
             this.ws.onerror = (error) => {
                 console.error('[Signaling] Error:', error);
+                this.isConnected = false;
                 reject(error);
             };
         });
@@ -171,12 +165,6 @@ class SignalingClient {
     }
 
     _handleMessage(message) {
-        // Si recibimos un error de "Sala llena", paramos la reconexión
-        if (message.type === 'ERROR' && message.message?.includes('llena')) {
-            console.log('[Signaling] Room full - stopping reconnection');
-            this.shouldReconnect = false;
-        }
-
         const handler = this.handlers.get(message.type);
         if (handler) {
             handler(message);
@@ -185,23 +173,12 @@ class SignalingClient {
         }
     }
 
-    _scheduleReconnect() {
-        setTimeout(() => {
-            console.log(`[Signaling] Reconnecting in ${this.reconnectDelay}ms...`);
-            this.reconnectDelay = Math.min(
-                this.reconnectDelay * CONFIG.RECONNECT_MULTIPLIER,
-                CONFIG.RECONNECT_MAX_DELAY
-            );
-            this.connect().catch(() => {});
-        }, this.reconnectDelay);
-    }
-
     close() {
-        this.shouldReconnect = false;  // Evitar reconexión al cerrar manualmente
         if (this.ws) {
             this.ws.close();
             this.ws = null;
         }
+        this.isConnected = false;
     }
 }
 
