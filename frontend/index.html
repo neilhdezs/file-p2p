@@ -363,7 +363,8 @@
         let signaling = null;
         let p2p = null;
         let peers = 1;
-        let maxPeers = 2;  // Valor por defecto
+        let maxPeers = 2;
+        let hasRoomInfo = false;  // Flag para saber si ya recibimos ROOM_INFO
 
         // Detectar navegador para debug
         function getBrowserName() {
@@ -410,6 +411,7 @@
             signaling = null;
             p2p = null;
             peers = 1;
+            hasRoomInfo = false;
             peerCount.textContent = '1';
             maxPeersSelect.disabled = false;  // Habilitar selector
             // Pequeño delay para asegurar que el servidor procesa la desconexión
@@ -492,34 +494,59 @@
                 signaling = new SignalingClient(roomId, maxPeers);
 
                 // Handle signaling events
+                // PEER_JOINED:
+                // - Antes de ROOM_INFO: son peers existentes (solo info)
+                // - Después de ROOM_INFO: es un peer NUEVO (incrementar)
                 signaling.on('PEER_JOINED', (msg) => {
-                    peers++;
-                    peerCount.textContent = peers;
-                    log(`Peer joined: ${msg.peerId} (now ${peers}/${maxPeers} peers)`, 'success');
+                    if (hasRoomInfo) {
+                        // Peer nuevo se unió DESPUÉS de nosotros
+                        peers++;
+                        peerCount.textContent = peers;
+                        log(`✨ Nuevo peer: ${msg.peerId} (${peers}/${maxPeers})`, 'success');
 
-                    // Nota: La conexión P2P se establecerá cuando se quiera enviar un archivo
-                    // Por ahora solo actualizamos el contador
+                        // Si no tenemos P2P connection, creamos una (nosotros iniciamos)
+                        if (!p2p && peers >= 2) {
+                            log('🔗 Iniciando conexión P2P con nuevo peer...', 'info');
+                            p2p = new P2PConnection(signaling, true);  // Nosotros iniciamos
+                            setupP2PCallbacks();
+                            p2p.initialize();
+                        }
+                    } else {
+                        // Peer que ya estaba cuando nos unimos (solo info)
+                        log(`👤 Peer existente: ${msg.peerId}`, 'info');
+                    }
                 });
 
                 signaling.on('PEER_LEFT', (msg) => {
+                    // Un peer se fue - decrementar contador
                     peers = Math.max(1, peers - 1);
                     peerCount.textContent = peers;
-                    log(`Peer left: ${msg.peerId} (now ${peers}/${maxPeers} peers)`, 'warn');
+                    log(`👋 Peer salió: ${msg.peerId} (${peers}/${maxPeers})`, 'warn');
                 });
 
-                // Handler para ROOM_INFO - confirma la info del servidor
+                // ROOM_INFO es la FUENTE DE VERDAD del servidor
                 signaling.on('ROOM_INFO', (msg) => {
-                    // Actualizar con los datos confirmados del servidor
+                    // Usar los datos del servidor directamente
                     maxPeers = msg.maxPeers;
-                    maxPeersDisplay.textContent = maxPeers;
                     peers = msg.currentPeers;
-                    peerCount.textContent = peers;
+                    hasRoomInfo = true;  // A partir de ahora, PEER_JOINED son peers nuevos
 
-                    // Actualizar selector
+                    // Actualizar UI
+                    maxPeersDisplay.textContent = maxPeers;
+                    peerCount.textContent = peers;
                     maxPeersSelect.value = maxPeers.toString();
                     maxPeersSelect.disabled = !msg.isCreator;
 
                     log(`✅ Conectado: ${peers}/${maxPeers} peers ${msg.isCreator ? '(creador)' : '(invitado)'}`, 'success');
+
+                    // Crear P2PConnection para estar listo para recibir/enviar
+                    // Si somos el segundo peer (o posterior), iniciamos la conexión
+                    if (peers >= 2 && !p2p) {
+                        log('🔗 Iniciando conexión P2P...', 'info');
+                        p2p = new P2PConnection(signaling, !msg.isCreator);  // El que se une inicia
+                        setupP2PCallbacks();
+                        p2p.initialize();
+                    }
                 });
 
                 signaling.on('ERROR', async (msg) => {
@@ -639,31 +666,22 @@
                 return;
             }
 
-            // Crear conexión P2P si no existe
-            if (!p2p) {
-                log('Estableciendo conexión P2P...', 'info');
-                p2p = new P2PConnection(signaling, true);
-                setupP2PCallbacks();
-                await p2p.initialize();
-
-                // Esperar a que el DataChannel esté listo
-                let attempts = 0;
-                while ((!p2p.dataChannel || p2p.dataChannel.readyState !== 'open') && attempts < 50) {
-                    await new Promise(r => setTimeout(r, 100));
-                    attempts++;
-                }
-            }
-
-            if (!p2p.dataChannel || p2p.dataChannel.readyState !== 'open') {
-                log('No se pudo establecer conexión P2P. Intenta de nuevo.', 'error');
+            // Verificar que la conexión P2P está lista
+            if (!p2p || !p2p.dataChannel) {
+                log('Conexión P2P no establecida. Espera un momento...', 'warn');
                 return;
             }
 
-            log(`Sending file: ${file.name} (${formatSize(file.size)})`);
+            if (p2p.dataChannel.readyState !== 'open') {
+                log(`DataChannel no está listo (estado: ${p2p.dataChannel.readyState}). Espera...`, 'warn');
+                return;
+            }
+
+            log(`📤 Enviando archivo: ${file.name} (${formatSize(file.size)})`);
 
             try {
                 await p2p.sendFile(file);
-                log(`File sent successfully: ${file.name}`, 'success');
+                log(`✅ Archivo enviado: ${file.name}`, 'success');
 
                 // Reset progress after a delay
                 setTimeout(() => {
@@ -671,7 +689,7 @@
                     sendProgressFill.style.width = '0%';
                 }, 2000);
             } catch (error) {
-                log(`Send failed: ${error.message}`, 'error');
+                log(`❌ Error enviando: ${error.message}`, 'error');
             }
 
             // Clear input
