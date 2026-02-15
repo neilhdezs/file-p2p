@@ -121,6 +121,7 @@ class SignalingClient {
             this.ws.onmessage = (event) => {
                 try {
                     const message = JSON.parse(event.data);
+                    console.log('[Signaling] Received:', message.type, message);
                     this._handleMessage(message);
                 } catch (e) {
                     console.error('[Signaling] Invalid message:', e);
@@ -264,21 +265,8 @@ class P2PConnection {
             }
         });
 
-        this.signaling.on('PEER_JOINED', (msg) => {
-            console.log('[Signaling] Peer joined:', msg.peerId);
-            if (!this.isInitiator) {
-                this.isInitiator = true;
-                this.initialize();
-            }
-        });
-
-        this.signaling.on('PEER_LEFT', (msg) => {
-            console.log('[Signaling] Peer left:', msg.peerId);
-        });
-
-        this.signaling.on('ERROR', (msg) => {
-            console.error('[Signaling] Error:', msg.message);
-        });
+        // NOTA: PEER_JOINED, PEER_LEFT y ERROR se manejan en index.html
+        // No los registramos aquí para no sobrescribir esos handlers
     }
 
     _setupDataChannel(channel) {
