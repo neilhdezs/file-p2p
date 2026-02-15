@@ -921,6 +921,7 @@ public final class App {
                                 System.currentTimeMillis() - START_TIME
                             );
                             res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
+                            res.header(io.helidon.http.HeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
                             res.send(stats);
                         })
 
@@ -928,6 +929,10 @@ public final class App {
                         .get("/api/room/{roomId}", (req, res) -> {
                             String roomId = req.path().pathParameters().get("roomId");
                             Set<WsSession> room = ROOMS.get(roomId);
+
+                            // Headers CORS
+                            res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
+                            res.header(io.helidon.http.HeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
 
                             if (room == null) {
                                 // Sala no existe
@@ -943,7 +948,6 @@ public final class App {
                                     roomId,
                                     MAX_PEERS_PER_ROOM
                                 );
-                                res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
                                 res.send(response);
                             } else {
                                 // Sala existe
@@ -963,7 +967,6 @@ public final class App {
                                     maxPeers,
                                     room.size() >= maxPeers
                                 );
-                                res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
                                 res.send(response);
                             }
                         })
@@ -986,6 +989,7 @@ public final class App {
                             }
                             sb.append("]");
                             res.header(io.helidon.http.HeaderNames.CONTENT_TYPE, "application/json");
+                            res.header(io.helidon.http.HeaderNames.ACCESS_CONTROL_ALLOW_ORIGIN, "*");
                             res.send(sb.toString());
                         })
                 )
