@@ -56,8 +56,7 @@ jobs:
       # ─────────────────────────────────────────────────────────────────────────
       - name: "📤 Copiar archivos al servidor"
         run: |
-          # Limpiar credenciales antiguas si existen
-          ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "rm -f ${{ env.DEPLOY_PATH }}/infra/.env"
+
 
           # Crear directorio en el servidor
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
