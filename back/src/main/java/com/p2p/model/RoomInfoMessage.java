@@ -1,0 +1,19 @@
+package com.p2p.model;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+/**
+ * Información de sala enviada al peer cuando se une exitosamente.
+ */
+public record RoomInfoMessage(
+        @JsonProperty("type") MessageType type,
+        @JsonProperty("roomId") String roomId,
+        @JsonProperty("maxPeers") int maxPeers,
+        @JsonProperty("currentPeers") int currentPeers,
+        @JsonProperty("isCreator") boolean isCreator,
+        @JsonProperty("message") String message) {
+    public static RoomInfoMessage create(String roomId, int maxPeers, int currentPeers, boolean isCreator) {
+        String msg = isCreator ? "Sala creada. Eres el creador." : "Te has unido a una sala existente.";
+        return new RoomInfoMessage(MessageType.ROOM_INFO, roomId, maxPeers, currentPeers, isCreator, msg);
+    }
+}

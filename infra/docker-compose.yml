@@ -5,7 +5,7 @@
 # Archivo único para desarrollo y producción.
 # El pipeline de Gitea Actions usa este mismo archivo.
 #
-# Uso:
+# Uso (desde la carpeta infra/):
 #   docker compose up -d        # Arrancar servicios
 #   docker compose logs -f      # Ver logs
 #   docker compose down         # Parar servicios
@@ -37,7 +37,7 @@ services:
     # En producción: usa la imagen pre-construida
     image: p2p-signaling:latest
     build:
-      context: .
+      context: ../back
       dockerfile: Dockerfile
     container_name: p2p-signaling
     ports:
@@ -71,7 +71,7 @@ services:
     ports:
       - "5080:80"
     volumes:
-      - ./frontend:/usr/share/nginx/html:ro
+      - ../front:/usr/share/nginx/html:ro
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:

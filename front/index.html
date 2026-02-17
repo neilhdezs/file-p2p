@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="P2P File Transfer — Private, encrypted peer-to-peer file sharing">
+    <title>P2P File Transfer — Dashboard</title>
+
+    <!-- Base -->
+    <link rel="stylesheet" href="styles/variables.css">
+    <link rel="stylesheet" href="styles/reset.css">
+    <link rel="stylesheet" href="styles/layout.css">
+
+    <!-- Components -->
+    <link rel="stylesheet" href="styles/components/button.css">
+    <link rel="stylesheet" href="styles/components/modal.css">
+    <link rel="stylesheet" href="styles/components/form.css">
+    <link rel="stylesheet" href="styles/components/search-box.css">
+    <link rel="stylesheet" href="styles/components/badge.css">
+    <link rel="stylesheet" href="styles/components/progress-bar.css">
+    <link rel="stylesheet" href="styles/components/room-card.css">
+    <link rel="stylesheet" href="styles/components/header.css">
+    <link rel="stylesheet" href="styles/components/toolbar.css">
+    <link rel="stylesheet" href="styles/components/empty-state.css">
+</head>
+
+<body>
+
+    <div class="container">
+        <!-- ═══ HEADER ═══ -->
+        <header>
+            <div class="logo">
+                <div class="logo-icon">📡</div>
+                <div>
+                    <h1>P2P File Transfer</h1>
+                    <p>Private, encrypted peer-to-peer sharing</p>
+                </div>
+            </div>
+            <div class="stats-bar">
+                <div class="stat">
+                    <div class="stat-value" id="roomCount">0</div>
+                    <div class="stat-label">Rooms</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-value" id="peerCount">0</div>
+                    <div class="stat-label">Peers</div>
+                </div>
+                <div class="stat">
+                    <span class="connection-dot" id="sseDot"></span>
+                    <span class="stat-label" id="sseLabel" style="margin-left: 0.3rem;">SSE</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- ═══ TOOLBAR ═══ -->
+        <div class="toolbar">
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Search rooms by ID..." autocomplete="off">
+            </div>
+            <button class="btn btn-primary" id="createRoomBtn">➕ Create Room</button>
+            <button class="btn btn-success" id="joinRoomBtn">🔗 Join Room</button>
+        </div>
+
+        <!-- ═══ ROOMS GRID ═══ -->
+        <div class="rooms-grid" id="roomsGrid">
+            <div class="empty-state" id="emptyState">
+                <div class="empty-state-icon">📂</div>
+                <h3>No active rooms</h3>
+                <p>Create a room to start sharing files securely</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ CREATE ROOM MODAL ═══ -->
+    <div class="modal-overlay" id="createModal">
+        <div class="modal">
+            <h2>🏠 Create Room</h2>
+            <div class="form-group">
+                <label for="createRoomId">Room ID</label>
+                <input type="text" id="createRoomId" placeholder="Auto-generated if empty">
+                <small>Leave empty for auto-generated ID</small>
+            </div>
+            <div class="form-group">
+                <label for="createPassword">Password *</label>
+                <input type="password" id="createPassword" placeholder="Room password" required>
+            </div>
+            <div class="form-group">
+                <label for="createMaxPeers">Max Peers</label>
+                <select id="createMaxPeers">
+                    <option value="2" selected>2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="10">10</option>
+                </select>
+            </div>
+            <div class="modal-error" id="createError"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" id="createCancelBtn">Cancel</button>
+                <button class="btn btn-primary" id="createSubmitBtn">Create & Join</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ JOIN ROOM MODAL ═══ -->
+    <div class="modal-overlay" id="joinModal">
+        <div class="modal">
+            <h2>🔗 Join Room</h2>
+            <div class="form-group">
+                <label for="joinRoomId">Room ID *</label>
+                <input type="text" id="joinRoomId" placeholder="Enter room ID" required>
+            </div>
+            <div class="form-group">
+                <label for="joinPassword">Password *</label>
+                <input type="password" id="joinPassword" placeholder="Room password" required>
+            </div>
+            <div class="modal-error" id="joinError"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" id="joinCancelBtn">Cancel</button>
+                <button class="btn btn-success" id="joinSubmitBtn">Join Room</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/signaling.js"></script>
+    <script src="js/dashboard.js"></script>
+
+</body>
+
+</html>

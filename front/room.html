@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="P2P File Transfer Room — Secure peer-to-peer file sharing">
+    <title>P2P Room — File Transfer</title>
+
+    <!-- Base -->
+    <link rel="stylesheet" href="styles/variables.css">
+    <link rel="stylesheet" href="styles/reset.css">
+    <link rel="stylesheet" href="styles/layout.css">
+
+    <!-- Components -->
+    <link rel="stylesheet" href="styles/components/button.css">
+    <link rel="stylesheet" href="styles/components/badge.css">
+    <link rel="stylesheet" href="styles/components/progress-bar.css">
+    <link rel="stylesheet" href="styles/components/header.css">
+    <link rel="stylesheet" href="styles/components/drop-zone.css">
+    <link rel="stylesheet" href="styles/components/status-card.css">
+    <link rel="stylesheet" href="styles/components/file-item.css">
+    <link rel="stylesheet" href="styles/components/log.css">
+</head>
+
+<body>
+
+    <div class="container container--narrow">
+        <!-- ═══ HEADER ═══ -->
+        <div class="room-page-header">
+            <div class="room-page-header-left">
+                <a href="index.html" class="back-btn" title="Back to Dashboard">←</a>
+                <div class="room-title">
+                    <h1 id="roomIdDisplay">Loading...</h1>
+                    <p>Private file transfer room</p>
+                </div>
+            </div>
+            <div class="connection-badge connecting" id="connectionBadge">
+                <div class="dot"></div>
+                <span id="connectionText">Connecting...</span>
+            </div>
+        </div>
+
+        <!-- ═══ STATUS CARDS ═══ -->
+        <div class="status-grid">
+            <div class="status-card">
+                <div class="status-card-value" id="peerCount">0</div>
+                <div class="status-card-label">Peers</div>
+            </div>
+            <div class="status-card">
+                <div class="status-card-value" id="dataChannelStatus">—</div>
+                <div class="status-card-label">Channel</div>
+            </div>
+            <div class="status-card">
+                <div class="status-card-value" id="filesSent">0</div>
+                <div class="status-card-label">Transferred</div>
+            </div>
+        </div>
+
+        <!-- ═══ FILE DROP ZONE ═══ -->
+        <div class="drop-zone disabled" id="dropZone">
+            <div class="drop-zone-icon">📁</div>
+            <h3>Drop files here or click to select</h3>
+            <p>Waiting for peer connection...</p>
+            <input type="file" id="fileInput" multiple>
+        </div>
+
+        <!-- ═══ PROGRESS ═══ -->
+        <div class="progress-section" id="progressSection">
+            <div class="progress-card">
+                <div class="progress-header">
+                    <div class="progress-filename">
+                        <span id="progressIcon">⬆</span>
+                        <span id="progressName">—</span>
+                    </div>
+                    <div class="progress-percent" id="progressPercent">0%</div>
+                </div>
+                <div class="progress-bar-lg">
+                    <div class="fill" id="progressFill" style="width: 0%"></div>
+                </div>
+                <div class="progress-details">
+                    <span id="progressLoaded">0 B</span>
+                    <span id="progressTotal">0 B</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══ RECEIVED FILES ═══ -->
+        <div class="received-section" id="receivedSection" style="display: none">
+            <div class="section-title">📥 Received Files</div>
+            <div id="receivedList"></div>
+        </div>
+
+        <!-- ═══ LOG ═══ -->
+        <div class="log-section">
+            <button class="log-toggle" id="logToggle">📋 Show Log</button>
+            <div class="log-box" id="logBox"></div>
+        </div>
+
+        <!-- ═══ LEAVE ═══ -->
+        <button class="btn btn-danger" id="leaveBtn" style="width: 100%">🚪 Leave Room</button>
+    </div>
+
+    <script src="js/signaling.js"></script>
+    <script src="js/room-app.js"></script>
+
+</body>
+
+</html>
