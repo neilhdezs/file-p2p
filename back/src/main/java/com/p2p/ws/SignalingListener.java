@@ -263,6 +263,15 @@ public final class SignalingListener implements WsListener {
      * Used for auth failures (invalid token, room not found, room full).
      */
 
+    private void sendErrorAndClose(WsSession session, String roomId, String message) {
+        sendError(session, roomId, message);
+        try {
+            session.close(4001, message);
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "⚠️ Error cerrando sesión: {0}", e.getMessage());
+        }
+    }
+
     private void performCleanupAndNotify(WsSession session, String reason) {
         String sessionId = RoomManager.getSessionId(session);
         // Clean up and get the room ID *before* it's gone from the session map check
