@@ -11,8 +11,16 @@
     max-width: 800px;
 }
 
-@media (max-width: 640px) {
-    .container {
-        padding: 1rem;
-    }
+/* ── Grid System ── */
+.rooms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1.5rem;
+    margin-top: 2rem;
+}
+
+/* Make empty state span full width to stay centered */
+.rooms-grid:has(.empty-state) {
+    display: flex;
+    justify-content: center;
 }

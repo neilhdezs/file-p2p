@@ -29,80 +29,73 @@
         <!-- ═══ HEADER ═══ -->
         <div class="room-page-header">
             <div class="room-page-header-left">
-                <a href="index.html" class="back-btn" title="Back to Dashboard">←</a>
-                <div class="room-title">
-                    <h1 id="roomIdDisplay">Loading...</h1>
-                    <p>Private file transfer room</p>
+                <a href="index.html" class="back-btn">←</a>
+                <div>
+                    <h1 id="roomIdDisplay">room-id</h1>
+                    <p>Sala privada de transferencia</p>
+                </div>
+                <div id="connectionBadge" class="connection-badge disconnected">
+                    <span class="dot"></span> <span id="connectionText">Desconectado</span>
                 </div>
             </div>
-            <div class="connection-badge connecting" id="connectionBadge">
-                <div class="dot"></div>
-                <span id="connectionText">Connecting...</span>
-            </div>
-        </div>
 
-        <!-- ═══ STATUS CARDS ═══ -->
-        <div class="status-grid">
-            <div class="status-card">
-                <div class="status-card-value" id="peerCount">0</div>
-                <div class="status-card-label">Peers</div>
+            <!-- ═══ STATUS CARDS ═══ -->
+            <div class="status-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="peerCount">0</div>
+                    <div class="stat-label">PARES</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="dataChannelStatus">—</div>
+                    <div class="stat-label">CANAL</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="filesSent">0</div>
+                    <div class="stat-label">ARCHIVOS</div>
+                </div>
             </div>
-            <div class="status-card">
-                <div class="status-card-value" id="dataChannelStatus">—</div>
-                <div class="status-card-label">Channel</div>
-            </div>
-            <div class="status-card">
-                <div class="status-card-value" id="filesSent">0</div>
-                <div class="status-card-label">Transferred</div>
-            </div>
-        </div>
 
-        <!-- ═══ FILE DROP ZONE ═══ -->
-        <div class="drop-zone disabled" id="dropZone">
-            <div class="drop-zone-icon">📁</div>
-            <h3>Drop files here or click to select</h3>
-            <p>Waiting for peer connection...</p>
-            <input type="file" id="fileInput" multiple>
-        </div>
+            <!-- ═══ FILE DROP ZONE ═══ -->
+            <div class="drop-zone disabled" id="dropZone">
+                <div class="drop-icon">📁</div>
+                <h3>Arrastra archivos aquí o haz clic para seleccionar</h3>
+                <p>Esperando conexión de pares...</p>
+            </div>
+            <input type="file" id="fileInput" multiple hidden>
 
-        <!-- ═══ PROGRESS ═══ -->
-        <div class="progress-section" id="progressSection">
-            <div class="progress-card">
+            <!-- PROGRESS -->
+            <div id="progressSection" class="progress-section">
                 <div class="progress-header">
-                    <div class="progress-filename">
-                        <span id="progressIcon">⬆</span>
-                        <span id="progressName">—</span>
-                    </div>
-                    <div class="progress-percent" id="progressPercent">0%</div>
+                    <span class="p-icon" id="progressIcon">⬆</span>
+                    <span class="p-name" id="progressName">archivo.txt</span>
+                    <span class="p-pct" id="progressPercent">0%</span>
                 </div>
-                <div class="progress-bar-lg">
-                    <div class="fill" id="progressFill" style="width: 0%"></div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
                 </div>
-                <div class="progress-details">
-                    <span id="progressLoaded">0 B</span>
-                    <span id="progressTotal">0 B</span>
+                <div class="progress-stats">
+                    <span id="progressLoaded">0 MB</span> / <span id="progressTotal">0 MB</span>
                 </div>
             </div>
-        </div>
 
-        <!-- ═══ RECEIVED FILES ═══ -->
-        <div class="received-section" id="receivedSection" style="display: none">
-            <div class="section-title">📥 Received Files</div>
-            <div id="receivedList"></div>
-        </div>
+            <!-- RECEIVED FILES -->
+            <div id="receivedSection" class="received-section" style="display: none;">
+                <h4>Archivos Recibidos</h4>
+                <div id="receivedList" class="file-list"></div>
+            </div>
 
-        <!-- ═══ LOG ═══ -->
-        <div class="log-section">
-            <div class="log-title">📋 Log</div>
-            <div class="log-box" id="logBox"></div>
-        </div>
+            <!-- ═══ LOG ═══ -->
+            <div class="log-section">
+                <div class="log-container">
+                    <h3>📑 Registro</h3>
+                    <div id="logBox" class="log-box"></div>
+                </div>
 
-        <!-- ═══ LEAVE ═══ -->
-        <button class="btn btn-danger" id="leaveBtn" style="width: 100%">🚪 Leave Room</button>
-    </div>
+                <button id="leaveBtn" class="btn danger full-width">Salir de la Sala</button>
+            </div>
 
-    <script src="js/signaling.js"></script>
-    <script src="js/room-app.js"></script>
+            <script src="js/signaling.js"></script>
+            <script src="js/room-app.js"></script>
 
 </body>
 

@@ -113,11 +113,28 @@ header {
 @media (max-width: 640px) {
     header {
         flex-direction: column;
-        align-items: flex-start;
+        align-items: center;
+        text-align: center;
+        gap: 1.5rem;
     }
 
     .room-page-header {
         flex-direction: column;
-        align-items: flex-start;
+        align-items: center;
+        text-align: center;
+        gap: 1.5rem;
+    }
+
+    .stats-bar {
+        justify-content: center;
+        width: 100%;
+        gap: 1rem;
+    }
+
+    .status-grid {
+        grid-template-columns: 1fr;
+        /* Stack stats on very small screens? Or keep 3 col? */
+        /* Actually keep 3 col but maybe reduce gap */
+        gap: 0.5rem;
     }
 }

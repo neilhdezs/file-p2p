@@ -174,10 +174,10 @@ function renderRooms() {
 }
 
 function getStatus(room) {
-    if (room.isFull) return { text: 'Full', cls: 'full' };
-    if (room.transfers && room.transfers.length > 0) return { text: 'Transferring', cls: 'transferring' };
-    if (room.currentPeers > 0) return { text: 'Active', cls: 'idle' };
-    return { text: 'Waiting', cls: 'waiting' };
+    if (room.isFull) return { text: 'Llena', cls: 'full' };
+    if (room.transfers && room.transfers.length > 0) return { text: 'Transfiriendo', cls: 'transferring' };
+    if (room.currentPeers > 0) return { text: 'Activa', cls: 'idle' };
+    return { text: 'Esperando', cls: 'waiting' };
 }
 
 function updateStats() {
@@ -268,7 +268,7 @@ document.getElementById('createSubmitBtn').onclick = async () => {
     const errorEl = document.getElementById('createError');
 
     if (!password) {
-        errorEl.textContent = 'Password is required';
+        errorEl.textContent = 'Contraseña requerida';
         errorEl.style.display = 'block';
         return;
     }
@@ -293,7 +293,7 @@ document.getElementById('joinSubmitBtn').onclick = async () => {
     const errorEl = document.getElementById('joinError');
 
     if (!roomId || !password) {
-        errorEl.textContent = 'Room ID and password are required';
+        errorEl.textContent = 'ID y Contraseña requeridos';
         errorEl.style.display = 'block';
         return;
     }
