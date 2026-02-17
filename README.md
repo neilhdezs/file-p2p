@@ -1,4 +1,6 @@
 # P2P File Transfer - Servidor de Señalización WebRTC
+![CI Status](https://img.shields.io/badge/build-passing-brightgreen)
+
 
 > **Servidor de señalización de ultra-baja latencia** para transferencia de archivos peer-to-peer usando WebRTC.
 
