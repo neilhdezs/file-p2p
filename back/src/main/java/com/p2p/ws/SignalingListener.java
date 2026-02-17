@@ -180,11 +180,26 @@ public final class SignalingListener implements WsListener {
             return;
         }
 
+        // Inject peerId (Sender ID) logic
+        String senderId = RoomManager.getSessionId(session);
+        String forwardedMessage = originalMessage;
+
+        try {
+            // Parse to Map to inject peerId
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> msgMap = json.readValue(originalMessage, java.util.Map.class);
+            msgMap.put("peerId", senderId);
+            forwardedMessage = json.writeValueAsString(msgMap);
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "⚠️ Error inyectando peerId: {0}", e.getMessage());
+            // Fallback to original if parsing fails (unlikely)
+        }
+
         int forwarded = 0;
         for (WsSession peer : room) {
             if (peer != session) {
                 try {
-                    peer.send(originalMessage, true);
+                    peer.send(forwardedMessage, true);
                     forwarded++;
                 } catch (Exception e) {
                     LOG.log(Level.WARNING, "⚠️ Error al reenviar a peer: {0}", e.getMessage());
@@ -192,8 +207,8 @@ public final class SignalingListener implements WsListener {
             }
         }
 
-        LOG.log(Level.DEBUG, "📨 {0} reenviado a {1} peer(s) en sala {2}",
-                envelope.type(), forwarded, roomId);
+        LOG.log(Level.DEBUG, "📨 {0} reenviado a {1} peer(s) en sala {2} (from {3})",
+                envelope.type(), forwarded, roomId, senderId);
     }
 
     private void handleLeave(WsSession session) {

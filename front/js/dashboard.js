@@ -342,7 +342,7 @@ function setupStep2(roomId, exists) {
         submitBtn.className = 'btn btn-success';
     } else {
         title.textContent = roomId ? `Create Room: ${roomId}` : 'Create New Room';
-        maxPeersGroup.style.display = 'block';
+        maxPeersGroup.style.display = 'none'; // USER REQ: Limit to 2 everywhere, hide option
         submitBtn.textContent = 'Create Room';
         submitBtn.className = 'btn btn-primary';
     }
@@ -369,7 +369,8 @@ document.getElementById('entrySubmitBtn').onclick = async () => {
         if (entryMode === 'join') {
             result = await RoomApiClient.joinRoom(roomIdInput, password);
         } else {
-            result = await RoomApiClient.createRoom(roomIdInput || undefined, password, maxPeers);
+            // Force 2 peers as requested by user for stability
+            result = await RoomApiClient.createRoom(roomIdInput || undefined, password, 2);
         }
 
         entryModal.classList.remove('active');
