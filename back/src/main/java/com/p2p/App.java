@@ -25,7 +25,7 @@ import java.lang.System.Logger.Level;
  * - SecurityUtils → Password hashing & tokens
  * - SseBroadcaster → Dashboard live updates
  *
- * Optimizations:
+ * Optimizaciones:
  * - Virtual Threads (Java 21+) — one per WebSocket connection
  * - ZGC Generational — sub-millisecond GC pauses
  * - Lock-free data structures — no blocking on reads
@@ -34,68 +34,68 @@ import java.lang.System.Logger.Level;
  */
 public final class App {
 
-    private static final Logger LOG = System.getLogger(App.class.getName());
-    private static final int SERVER_PORT = Integer.getInteger("server.port", 8080);
+        private static final Logger LOG = System.getLogger(App.class.getName());
+        private static final int SERVER_PORT = Integer.getInteger("server.port", 8080);
 
-    public static void main(String[] args) {
-        printBanner();
+        public static void main(String[] args) {
+                printBanner();
 
-        // Shared ObjectMapper (thread-safe, Blackbird-optimized)
-        ObjectMapper json = new ObjectMapper();
-        json.registerModule(new BlackbirdModule());
+                // Shared ObjectMapper (thread-safe, Blackbird-optimized)
+                ObjectMapper json = new ObjectMapper();
+                json.registerModule(new BlackbirdModule());
 
-        // Initialize shared mapper for SSE broadcasting
-        RoomManager.setSharedMapper(json);
+                // Initialize shared mapper for SSE broadcasting
+                RoomManager.setSharedMapper(json);
 
-        // Create handlers
-        RoomApi api = new RoomApi(json);
-        SignalingListener wsListener = new SignalingListener(json);
+                // Create handlers
+                RoomApi api = new RoomApi(json);
+                SignalingListener wsListener = new SignalingListener(json);
 
-        // Build and start server
-        WebServer server = WebServer.builder()
-                .port(SERVER_PORT)
-                .routing(routing -> routing
-                        // Health checks
-                        .get("/health", (req, res) -> res.send("OK"))
-                        .get("/health/live", (req, res) -> res.send("LIVE"))
-                        .get("/health/ready", (req, res) -> res.send("READY"))
+                // Build and start server
+                WebServer server = WebServer.builder()
+                                .port(SERVER_PORT)
+                                .routing(routing -> routing
+                                                // Health checks
+                                                .get("/health", (req, res) -> res.send("OK"))
+                                                .get("/health/live", (req, res) -> res.send("LIVE"))
+                                                .get("/health/ready", (req, res) -> res.send("READY"))
 
-                        // Stats
-                        .get("/stats", api::stats)
+                                                // Stats
+                                                .get("/stats", api::stats)
 
-                        // CORS preflight
-                        .route(Method.OPTIONS, "/api/*", api::handleCors)
+                                                // CORS preflight
+                                                .route(Method.OPTIONS, "/api/*", api::handleCors)
 
-                        // Room API
-                        .post("/api/rooms", api::createRoom)
-                        .get("/api/rooms/events", api::sseEvents)
-                        .post("/api/rooms/{roomId}/join", api::joinRoom)
-                        .get("/api/rooms/{roomId}", api::getRoom)
-                        .get("/api/rooms", api::listRooms))
-                // WebSocket signaling
-                .addRouting(WsRouting.builder()
-                        .endpoint("/ws/signaling", wsListener))
-                .build()
-                .start();
+                                                // Room API
+                                                .post("/api/rooms", api::createRoom)
+                                                .get("/api/rooms/events", api::sseEvents)
+                                                .post("/api/rooms/{roomId}/join", api::joinRoom)
+                                                .get("/api/rooms/{roomId}", api::getRoom)
+                                                .get("/api/rooms", api::listRooms))
+                                // WebSocket signaling
+                                .addRouting(WsRouting.builder()
+                                                .endpoint("/ws/signaling", wsListener))
+                                .build()
+                                .start();
 
-        LOG.log(Level.INFO, "🚀 Servidor iniciado en puerto {0}", server.port());
-        LOG.log(Level.INFO, "📡 WebSocket: ws://localhost:{0}/ws/signaling", server.port());
-        LOG.log(Level.INFO, "❤️  Health: http://localhost:{0}/health", server.port());
-        LOG.log(Level.INFO, "📊 Stats: http://localhost:{0}/stats", server.port());
-        LOG.log(Level.INFO, "🏠 API Rooms: http://localhost:{0}/api/rooms", server.port());
-        LOG.log(Level.INFO, "📡 SSE Events: http://localhost:{0}/api/rooms/events", server.port());
-    }
+                LOG.log(Level.INFO, "🚀 Servidor iniciado en puerto {0}", server.port());
+                LOG.log(Level.INFO, "📡 WebSocket: ws://localhost:{0}/ws/signaling", server.port());
+                LOG.log(Level.INFO, "❤️  Health: http://localhost:{0}/health", server.port());
+                LOG.log(Level.INFO, "📊 Stats: http://localhost:{0}/stats", server.port());
+                LOG.log(Level.INFO, "🏠 API Rooms: http://localhost:{0}/api/rooms", server.port());
+                LOG.log(Level.INFO, "📡 SSE Events: http://localhost:{0}/api/rooms/events", server.port());
+        }
 
-    private static void printBanner() {
-        System.out.println("""
+        private static void printBanner() {
+                System.out.println("""
 
-                ╔═══════════════════════════════════════════════════════════════╗
-                ║     P2P SIGNALING SERVER - API-Driven Edition                 ║
-                ║═══════════════════════════════════════════════════════════════║
-                ║  Runtime: Java 25 + Virtual Threads + ZGC Generational        ║
-                ║  Framework: Helidon 4 Níma (Blocking I/O, No Netty)           ║
-                ║  Features: Password Rooms, Token Auth, SSE Dashboard          ║
-                ╚═══════════════════════════════════════════════════════════════╝
-                """);
-    }
+                                ╔═══════════════════════════════════════════════════════════════╗
+                                ║     P2P SIGNALING SERVER - API-Driven Edition                 ║
+                                ║═══════════════════════════════════════════════════════════════║
+                                ║  Runtime: Java 25 + Virtual Threads + ZGC Generational        ║
+                                ║  Framework: Helidon 4 Níma (Blocking I/O, No Netty)           ║
+                                ║  Features: Password Rooms, Token Auth, SSE Dashboard          ║
+                                ╚═══════════════════════════════════════════════════════════════╝
+                                """);
+        }
 }
