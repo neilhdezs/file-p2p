@@ -73,17 +73,14 @@ public final class SignalingListener implements WsListener {
 
     @Override
     public void onClose(WsSession session, int status, String reason) {
-        String sessionId = RoomManager.getSessionId(session);
-        RoomManager.cleanupSession(session);
-        LOG.log(Level.INFO, "🔌 Conexión cerrada: {0}, código={1}, razón={2}",
-                sessionId, status, reason);
+        performCleanupAndNotify(session, "conexión cerrada (" + status + ")");
     }
 
     @Override
     public void onError(WsSession session, Throwable t) {
         LOG.log(Level.WARNING, "⚠️ Error en WebSocket {0}: {1}",
                 RoomManager.getSessionId(session), t.getMessage());
-        RoomManager.cleanupSession(session);
+        performCleanupAndNotify(session, "error: " + t.getMessage());
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -146,7 +143,7 @@ public final class SignalingListener implements WsListener {
                 String existingPeerId = RoomManager.getSessionId(existingPeer);
                 try {
                     String msg = json.writeValueAsString(
-                            ServerMessage.peerJoined(roomId, existingPeerId));
+                            ServerMessage.peerJoined(roomId, existingPeerId, room.size()));
                     session.send(msg, true);
                 } catch (Exception e) {
                     LOG.log(Level.WARNING, "⚠️ Error notificando peer existente: {0}", e.getMessage());
@@ -155,7 +152,7 @@ public final class SignalingListener implements WsListener {
         }
 
         // Notify existing peers about new peer
-        notifyPeers(room, session, ServerMessage.peerJoined(roomId, sessionId));
+        notifyPeers(room, session, ServerMessage.peerJoined(roomId, sessionId, room.size()));
     }
 
     /**
@@ -200,8 +197,7 @@ public final class SignalingListener implements WsListener {
     }
 
     private void handleLeave(WsSession session) {
-        RoomManager.cleanupSession(session);
-        LOG.log(Level.INFO, "👋 Peer {0} solicitó salir", RoomManager.getSessionId(session));
+        performCleanupAndNotify(session, "solicitud explícita");
     }
 
     private void handleTransferProgress(WsSession session, SignalingEnvelope envelope) {
@@ -266,12 +262,21 @@ public final class SignalingListener implements WsListener {
      * Sends an error and then forcefully closes the WebSocket.
      * Used for auth failures (invalid token, room not found, room full).
      */
-    private void sendErrorAndClose(WsSession session, String roomId, String message) {
-        sendError(session, roomId, message);
-        try {
-            session.close(4001, message);
-        } catch (Exception e) {
-            LOG.log(Level.WARNING, "⚠️ Error cerrando sesión: {0}", e.getMessage());
+
+    private void performCleanupAndNotify(WsSession session, String reason) {
+        String sessionId = RoomManager.getSessionId(session);
+        // Clean up and get the room ID *before* it's gone from the session map check
+        // Actually RoomManager.cleanupSession returns the roomId
+        String roomId = RoomManager.cleanupSession(session);
+
+        if (roomId != null) {
+            LOG.log(Level.INFO, "👋 Peer {0} salió de sala {1} por {2}", sessionId, roomId, reason);
+
+            Set<WsSession> room = RoomManager.getRoom(roomId);
+            if (room != null && !room.isEmpty()) {
+                // Notify remaining peers
+                notifyPeers(room, null, ServerMessage.peerLeft(roomId, sessionId, room.size()));
+            }
         }
     }
 }

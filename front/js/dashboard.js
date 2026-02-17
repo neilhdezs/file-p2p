@@ -10,6 +10,7 @@
 
 let rooms = [];
 let sseSource = null;
+let roomsMap = new Map(); // For diffing updates
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  SSE CONNECTION
@@ -60,64 +61,116 @@ function connectSSE() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function renderRooms() {
-    const grid = document.getElementById('roomsGrid');
-    const empty = document.getElementById('emptyState');
-    const search = document.getElementById('searchInput').value.toLowerCase();
+    // MASK FILENAMES FOR PRIVACY
+    rooms.forEach(r => {
+        if (r.transfers) {
+            r.transfers.forEach(t => {
+                const ext = t.fileName.split('.').pop();
+                t.displayName = `anonymous_file.${ext || 'bin'}`;
+            });
+        }
+    });
 
-    const filtered = rooms.filter(r =>
-        !search || r.roomId.toLowerCase().includes(search)
-    );
-
+    // 1. Handle empty state
     if (filtered.length === 0) {
-        grid.innerHTML = '';
-        grid.appendChild(empty);
+        // If we had rooms before, clear them
+        if (grid.children.length > 1 || (grid.children.length === 1 && grid.children[0] !== empty)) {
+            Array.from(grid.children).forEach(child => {
+                if (child !== empty) child.remove();
+            });
+        }
         empty.style.display = 'block';
         return;
     }
 
     empty.style.display = 'none';
 
-    grid.innerHTML = filtered.map(room => {
-        const status = getStatus(room);
-        const transfers = room.transfers || [];
-        const transfersHtml = transfers.length > 0 ? `
-            <div class="transfer-list">
-                ${transfers.map(t => `
-                    <div class="transfer-item">
-                        <div class="transfer-info">
-                            <span>${t.direction === 'send' ? '⬆' : '⬇'} ${truncate(t.fileName, 25)}</span>
-                            <span>${t.percent.toFixed(1)}%</span>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" style="width: ${t.percent}%"></div>
-                        </div>
-                    </div>
-                `).join('')}
-            </div>
-        ` : '';
+    // 2. Update or Create cards
+    const currentIds = new Set();
 
+    filtered.forEach(room => {
+        currentIds.add(room.roomId);
         const age = formatAge(room.createdAt);
+        const status = getStatus(room);
 
-        return `
-            <div class="room-card" onclick="quickJoin('${room.roomId}')">
+        let card = document.getElementById(`room-card-${room.roomId}`);
+
+        // Content for meta and transfers
+        const transfersHtml = (room.transfers || []).map(t => `
+            <div class="transfer-item">
+                <div class="transfer-info">
+                    <span>${t.direction === 'send' ? '⬆' : '⬇'} ${t.displayName}</span>
+                    <span>${t.percent.toFixed(1)}%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" style="width: ${t.percent}%"></div>
+                </div>
+            </div>
+        `).join('');
+
+        const metaHtml = `
+            <div class="room-meta-item">
+                <span class="room-meta-icon">👥</span>
+                <span>${room.currentPeers} / ${room.maxPeers}</span>
+            </div>
+            <div class="room-meta-item">
+                <span class="room-meta-icon">🕐</span>
+                <span>${age}</span>
+            </div>
+        `;
+
+        if (!card) {
+            // CREATE NEW
+            card = document.createElement('div');
+            card.id = `room-card-${room.roomId}`;
+            card.className = 'room-card';
+            card.onclick = () => quickJoin(room.roomId);
+            card.innerHTML = `
                 <div class="room-header">
                     <div class="room-id">${room.roomId}</div>
                     <span class="room-status ${status.cls}">${status.text}</span>
                 </div>
-                <div class="room-meta">
-                    <div class="room-meta-item">
-                        <span class="room-meta-icon">👥</span>
-                        <span>${room.currentPeers} / ${room.maxPeers}</span>
-                    </div>
-                    <div class="room-meta-item">
-                        <span class="room-meta-icon">🕐</span>
-                        <span>${age}</span>
-                    </div>
-                </div>
-                ${transfersHtml}
-            </div>
-        `;
-    }).join('');
+                <div class="room-meta">${metaHtml}</div>
+                <div class="transfer-list">${transfersHtml}</div>
+            `;
+            grid.appendChild(card);
+        } else {
+            // UPDATE EXISTING (Smoothly)
+            // Only update parts that changed
+            const statusEl = card.querySelector('.room-status');
+            if (statusEl.textContent !== status.text || !statusEl.classList.contains(status.cls)) {
+                statusEl.className = `room-status ${status.cls}`;
+                statusEl.textContent = status.text;
+            }
+
+            const metaEl = card.querySelector('.room-meta');
+            if (metaEl.innerHTML !== metaHtml) {
+                metaEl.innerHTML = metaHtml;
+            }
+
+            const transferEl = card.querySelector('.transfer-list');
+            // Always update transfers if they exist, simple innerHTML replace is fine for this small section
+            // but checking length/content avoids flicker if nothing changed
+            if (transferEl.innerHTML !== transfersHtml) {
+                if (transfersHtml === '') {
+                    transferEl.style.display = 'none';
+                    transferEl.innerHTML = '';
+                } else {
+                    transferEl.style.display = 'block';
+                    transferEl.innerHTML = transfersHtml;
+                }
+            }
+        }
+    });
+
+    // 3. Remove deleted rooms
+    Array.from(grid.children).forEach(child => {
+        if (child === empty) return;
+        const id = child.id.replace('room-card-', '');
+        if (!currentIds.has(id)) {
+            child.remove();
+        }
+    });
 }
 
 function getStatus(room) {

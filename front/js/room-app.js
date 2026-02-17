@@ -103,14 +103,14 @@ async function connect() {
     });
 
     signaling.on('PEER_JOINED', async (msg) => {
-        peers++;
+        peers = msg.currentPeers;
         peerCountEl.textContent = peers;
         log(`Peer joined: ${msg.peerId}`);
         // Do NOT becomeInitiator here — the new peer will initiate via shouldInitiate
     });
 
     signaling.on('PEER_LEFT', (msg) => {
-        peers = Math.max(0, peers - 1);
+        peers = msg.currentPeers;
         peerCountEl.textContent = peers;
         log(`Peer left: ${msg.peerId}`);
         updateDropZone();
@@ -140,10 +140,13 @@ async function connect() {
         progressLoaded.textContent = formatSize(progress.loaded);
         progressTotal.textContent = formatSize(progress.total);
 
-        if (parseFloat(progress.percent) >= 100 && progress.type === 'send') {
-            filesSentCount++;
-            filesSentEl.textContent = filesSentCount;
-            setTimeout(() => progressSection.classList.remove('active'), 3000);
+        if (parseFloat(progress.percent) >= 100) {
+            if (progress.type === 'send') {
+                filesSentCount++;
+                filesSentEl.textContent = filesSentCount;
+            }
+            // Hide progress bar after delay for both send and receive
+            setTimeout(() => progressSection.classList.remove('active'), 2000);
         }
     };
 
