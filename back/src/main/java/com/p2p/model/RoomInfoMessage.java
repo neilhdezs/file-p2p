@@ -18,7 +18,7 @@ public record RoomInfoMessage(
         // room.
         // This prevents glare (both peers sending OFFERs simultaneously).
         boolean shouldInit = currentPeers >= 2;
-        String msg = isCreator ? "Sala creada. Eres el creador." : "Te has unido a una sala existente.";
+        String msg = isCreator ? "Room created. You are the creator." : "You have joined an existing room.";
         return new RoomInfoMessage(MessageType.ROOM_INFO, roomId, maxPeers, currentPeers, isCreator, shouldInit, msg);
     }
 }

@@ -13,7 +13,7 @@ const roomId = params.get('roomId');
 const token = params.get('token');
 
 if (!roomId || !token) {
-    alert('Falta ID de sala o token. Por favor únete desde el inicio.');
+    alert('Missing roomId or token. Please join via the dashboard.');
     window.location.href = 'index.html';
 }
 
@@ -61,7 +61,7 @@ function log(msg) {
     const time = new Date().toLocaleTimeString();
     logBox.innerHTML += `<div>[${time}] ${msg}</div>`;
     logBox.scrollTop = logBox.scrollHeight;
-    console.log(`[Sala] ${msg}`);
+    console.log(`[Room] ${msg}`);
 }
 
 
@@ -89,7 +89,7 @@ async function connect() {
 
     // ── Signaling events ──
     signaling.on('ROOM_INFO', async (msg) => {
-        log(`Unido a sala: ${msg.roomId} (${msg.currentPeers}/${msg.maxPeers} pares)`);
+        log(`Joined room: ${msg.roomId} (${msg.currentPeers}/${msg.maxPeers} peers)`);
         peers = msg.currentPeers;
         peerCountEl.textContent = peers;
         updateConnectionUI('connected');
@@ -105,14 +105,14 @@ async function connect() {
     signaling.on('PEER_JOINED', async (msg) => {
         peers = msg.currentPeers;
         peerCountEl.textContent = peers;
-        log(`Par se ha unido: ${msg.peerId}`);
+        log(`Peer joined: ${msg.peerId}`);
         // Do NOT becomeInitiator here — the new peer will initiate via shouldInitiate
     });
 
     signaling.on('PEER_LEFT', (msg) => {
         peers = msg.currentPeers;
         peerCountEl.textContent = peers;
-        log(`Par ha salido: ${msg.peerId}`);
+        log(`Peer left: ${msg.peerId}`);
         updateDropZone();
     });
 
@@ -124,7 +124,7 @@ async function connect() {
     });
 
     signaling.on('DISCONNECTED', () => {
-        log('Desconectado del servidor');
+        log('Disconnected from server');
         updateConnectionUI('disconnected');
         dropZone.classList.add('disabled');
         clearInterval(channelCheckInterval);
@@ -151,7 +151,7 @@ async function connect() {
     };
 
     p2p.onFileReceived = (file) => {
-        log(`✅ Archivo recibido: ${file.name} (${formatSize(file.size)})`);
+        log(`✅ File received: ${file.name} (${formatSize(file.size)})`);
         filesSentCount++;
         filesSentEl.textContent = filesSentCount;
 
@@ -167,7 +167,7 @@ async function connect() {
                     <div class="file-size">${formatSize(file.size)}</div>
                 </div>
             </div>
-            <a href="${url}" download="${file.name}" class="download-btn">Descargar</a>
+            <a href="${url}" download="${file.name}" class="download-btn">Download</a>
         `;
         receivedList.appendChild(item);
         setTimeout(() => progressSection.classList.remove('active'), 2000);
@@ -176,7 +176,7 @@ async function connect() {
     try {
         await signaling.connect();
     } catch (err) {
-        log(`❌ Conexión fallida: ${err.message}`);
+        log(`❌ Connection failed: ${err.message}`);
         updateConnectionUI('disconnected');
     }
 
@@ -198,19 +198,19 @@ async function connect() {
 
 function updateConnectionUI(state) {
     connectionBadge.className = `connection-badge ${state}`;
-    connectionText.textContent = state === 'connected' ? 'Conectado'
-        : state === 'connecting' ? 'Conectando...'
-            : 'Desconectado';
+    connectionText.textContent = state === 'connected' ? 'Connected'
+        : state === 'connecting' ? 'Connecting...'
+            : 'Disconnected';
 }
 
 function updateDropZone() {
     const ready = p2p?.dataChannel?.readyState === 'open' && peers >= 2;
     if (ready) {
         dropZone.classList.remove('disabled');
-        dropZone.querySelector('p').textContent = 'Archivos enviados P2P — confidencialidad total';
+        dropZone.querySelector('p').textContent = 'Files are sent directly P2P — never touch the server';
     } else {
         dropZone.classList.add('disabled');
-        dropZone.querySelector('p').textContent = 'Esperando conexión de pares...';
+        dropZone.querySelector('p').textContent = 'Waiting for peer connection...';
     }
 }
 
@@ -250,15 +250,15 @@ fileInput.addEventListener('change', async (e) => {
 
 async function sendFileWithLog(file) {
     if (!p2p?.dataChannel || p2p.dataChannel.readyState !== 'open') {
-        log('❌ Canal P2P no listo');
+        log('❌ DataChannel not ready');
         return;
     }
-    log(`⬆ Enviando: ${file.name} (${formatSize(file.size)})`);
+    log(`⬆ Sending: ${file.name} (${formatSize(file.size)})`);
     try {
         await p2p.sendFile(file);
-        log(`✅ Enviado: ${file.name}`);
+        log(`✅ Sent: ${file.name}`);
     } catch (err) {
-        log(`❌ Error envío: ${err.message}`);
+        log(`❌ Send failed: ${err.message}`);
     }
 }
 

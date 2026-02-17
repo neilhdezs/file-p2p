@@ -174,16 +174,25 @@ function renderRooms() {
 }
 
 function getStatus(room) {
-    if (room.isFull) return { text: 'Llena', cls: 'full' };
-    if (room.transfers && room.transfers.length > 0) return { text: 'Transfiriendo', cls: 'transferring' };
-    if (room.currentPeers > 0) return { text: 'Activa', cls: 'idle' };
-    return { text: 'Esperando', cls: 'waiting' };
+    if (room.isFull) return { text: 'Full', cls: 'full' };
+    if (room.transfers && room.transfers.length > 0) return { text: 'Transferring', cls: 'transferring' };
+    if (room.currentPeers > 0) return { text: 'Active', cls: 'idle' };
+    return { text: 'Waiting', cls: 'waiting' };
 }
 
 function updateStats() {
-    document.getElementById('roomCount').textContent = rooms.length;
-    const totalPeers = rooms.reduce((sum, r) => sum + r.currentPeers, 0);
-    document.getElementById('peerCount').textContent = totalPeers;
+    const totalPeers = rooms.reduce((acc, r) => acc + r.currentPeers, 0);
+
+    // Fix flicker: only update if changed
+    const roomEl = document.getElementById('roomCount');
+    if (roomEl && roomEl.textContent != rooms.length) {
+        roomEl.textContent = rooms.length;
+    }
+
+    const peerEl = document.getElementById('peerCount');
+    if (peerEl && peerEl.textContent != totalPeers) {
+        peerEl.textContent = totalPeers;
+    }
 }
 
 function updateRoomTransfer(roomId, transfers) {
@@ -268,7 +277,7 @@ document.getElementById('createSubmitBtn').onclick = async () => {
     const errorEl = document.getElementById('createError');
 
     if (!password) {
-        errorEl.textContent = 'Contraseña requerida';
+        errorEl.textContent = 'Password is required';
         errorEl.style.display = 'block';
         return;
     }
@@ -293,7 +302,7 @@ document.getElementById('joinSubmitBtn').onclick = async () => {
     const errorEl = document.getElementById('joinError');
 
     if (!roomId || !password) {
-        errorEl.textContent = 'ID y Contraseña requeridos';
+        errorEl.textContent = 'Room ID and password are required';
         errorEl.style.display = 'block';
         return;
     }

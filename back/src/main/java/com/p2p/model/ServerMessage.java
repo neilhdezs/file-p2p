@@ -17,10 +17,10 @@ public record ServerMessage(
     }
 
     public static ServerMessage peerJoined(String roomId, String peerId, int currentPeers) {
-        return new ServerMessage(MessageType.PEER_JOINED, roomId, "Nuevo par conectado", peerId, currentPeers);
+        return new ServerMessage(MessageType.PEER_JOINED, roomId, "Peer joined", peerId, currentPeers);
     }
 
     public static ServerMessage peerLeft(String roomId, String peerId, int currentPeers) {
-        return new ServerMessage(MessageType.PEER_LEFT, roomId, "Par desconectado", peerId, currentPeers);
+        return new ServerMessage(MessageType.PEER_LEFT, roomId, "Peer left", peerId, currentPeers);
     }
 }

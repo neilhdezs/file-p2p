@@ -102,14 +102,14 @@ public final class SignalingListener implements WsListener {
 
         // Token validation (API-driven auth)
         if (!RoomManager.consumeToken(roomId, envelope.token())) {
-            sendErrorAndClose(session, roomId, "Token inválido. Únete primero desde el inicio.");
+            sendErrorAndClose(session, roomId, "Invalid token. Join via API first.");
             return;
         }
 
         // Get room (must exist via API)
         Set<WsSession> room = RoomManager.getRoom(roomId);
         if (room == null) {
-            sendErrorAndClose(session, roomId, "Sala no encontrada. Créala primero.");
+            sendErrorAndClose(session, roomId, "Room not found. Create it first.");
             return;
         }
 
@@ -118,7 +118,7 @@ public final class SignalingListener implements WsListener {
         // Add session to room
         if (!RoomManager.addSessionToRoom(session, roomId)) {
             int max = RoomManager.getMaxPeers(roomId);
-            sendErrorAndClose(session, roomId, "Sala llena (máximo " + max + " pares)");
+            sendErrorAndClose(session, roomId, "Room full (max " + max + " peers)");
             return;
         }
 

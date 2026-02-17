@@ -32,10 +32,10 @@
                 <a href="index.html" class="back-btn">←</a>
                 <div>
                     <h1 id="roomIdDisplay">room-id</h1>
-                    <p>Sala privada de transferencia</p>
+                    <p>Private file transfer room</p>
                 </div>
                 <div id="connectionBadge" class="connection-badge disconnected">
-                    <span class="dot"></span> <span id="connectionText">Desconectado</span>
+                    <span class="dot"></span> <span id="connectionText">Disconnected</span>
                 </div>
             </div>
 
@@ -43,23 +43,23 @@
             <div class="status-grid">
                 <div class="stat-card">
                     <div class="stat-value" id="peerCount">0</div>
-                    <div class="stat-label">PARES</div>
+                    <div class="stat-label">PEERS</div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-value" id="dataChannelStatus">—</div>
-                    <div class="stat-label">CANAL</div>
+                    <div class="stat-label">CHANNEL</div>
                 </div>
                 <div class="stat-card">
                     <div class="stat-value" id="filesSent">0</div>
-                    <div class="stat-label">ARCHIVOS</div>
+                    <div class="stat-label">TRANSFERRED</div>
                 </div>
             </div>
 
             <!-- ═══ FILE DROP ZONE ═══ -->
             <div class="drop-zone disabled" id="dropZone">
                 <div class="drop-icon">📁</div>
-                <h3>Arrastra archivos aquí o haz clic para seleccionar</h3>
-                <p>Esperando conexión de pares...</p>
+                <h3>Drop files here or click to select</h3>
+                <p>Waiting for peer connection...</p>
             </div>
             <input type="file" id="fileInput" multiple hidden>
 
@@ -80,18 +80,18 @@
 
             <!-- RECEIVED FILES -->
             <div id="receivedSection" class="received-section" style="display: none;">
-                <h4>Archivos Recibidos</h4>
+                <h4>Received Files</h4>
                 <div id="receivedList" class="file-list"></div>
             </div>
 
             <!-- ═══ LOG ═══ -->
             <div class="log-section">
                 <div class="log-container">
-                    <h3>📑 Registro</h3>
+                    <h3>📑 Log</h3>
                     <div id="logBox" class="log-box"></div>
                 </div>
 
-                <button id="leaveBtn" class="btn danger full-width">Salir de la Sala</button>
+                <button id="leaveBtn" class="btn danger full-width">Leave Room</button>
             </div>
 
             <script src="js/signaling.js"></script>

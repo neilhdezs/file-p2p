@@ -33,18 +33,18 @@
             <div class="logo">
                 <div class="logo-icon">📡</div>
                 <div>
-                    <h1>Transferencia P2P</h1>
-                    <p>Compartir archivos de forma privada y segura.</p>
+                    <h1>P2P File Transfer</h1>
+                    <p>Private, encrypted & peer-to-peer sharing</p>
                 </div>
             </div>
             <div class="stats-bar">
                 <div class="stat">
                     <div class="stat-value" id="roomCount">0</div>
-                    <div class="stat-label">Salas</div>
+                    <div class="stat-label">Rooms</div>
                 </div>
                 <div class="stat">
                     <div class="stat-value" id="peerCount">0</div>
-                    <div class="stat-label">Pares</div>
+                    <div class="stat-label">Peers</div>
                 </div>
                 <div class="stat">
                     <span class="connection-dot" id="sseDot"></span>
@@ -56,11 +56,11 @@
         <!-- ═══ TOOLBAR ═══ -->
         <div class="toolbar">
             <div class="search-box">
-                <input type="text" id="searchInput" placeholder="Buscar salas por ID..." autocomplete="off">
+                <input type="text" id="searchInput" placeholder="Search rooms by ID..." autocomplete="off">
             </div>
             <div class="actions">
-                <button class="btn btn-primary" id="createRoomBtn">➕ Crear Sala</button>
-                <button class="btn btn-success" id="joinRoomBtn">🔗 Unirse</button>
+                <button class="btn btn-primary" id="createRoomBtn">➕ Create Room</button>
+                <button class="btn btn-success" id="joinRoomBtn">🔗 Join Room</button>
             </div>
         </div>
 
@@ -68,8 +68,8 @@
         <div class="rooms-grid" id="roomsGrid">
             <div class="empty-state" id="emptyState">
                 <div class="empty-state-icon">📂</div>
-                <h3>No hay salas disponibles</h3>
-                <p>¡Crea una sala para empezar a compartir!</p>
+                <h3>No active rooms</h3>
+                <p>Create a room to start sharing files securely</p>
             </div>
         </div>
     </div>
@@ -77,18 +77,18 @@
     <!-- ═══ CREATE ROOM MODAL ═══ -->
     <div class="modal-overlay" id="createModal">
         <div class="modal">
-            <h2>🏠 Crear Sala</h2>
+            <h2>🏠 Create Room</h2>
             <div class="form-group">
-                <label for="createRoomId">ID DE SALA</label>
+                <label for="createRoomId">ROOM ID</label>
                 <input type="text" id="createRoomId" placeholder="Auto-generated if empty">
-                <small>Dejar vacío para ID automático</small>
+                <small>Leave empty for auto-generated ID</small>
             </div>
             <div class="form-group">
-                <label for="createPassword">CONTRASEÑA *</label>
+                <label for="createPassword">PASSWORD *</label>
                 <input type="password" id="createPassword" placeholder="Room password" required>
             </div>
             <div class="form-group">
-                <label for="createMaxPeers">MÁXIMO DE PARES</label>
+                <label for="createMaxPeers">MAX PEERS</label>
                 <select id="createMaxPeers">
                     <option value="2" selected>2</option>
                     <option value="3">3</option>
@@ -99,8 +99,8 @@
             </div>
             <div class="modal-error" id="createError"></div>
             <div class="modal-actions">
-                <button class="btn btn-secondary" id="createCancelBtn">Cancelar</button>
-                <button class="btn btn-primary" id="createSubmitBtn">Crear y Unirse</button>
+                <button class="btn btn-secondary" id="createCancelBtn">Cancel</button>
+                <button class="btn btn-primary" id="createSubmitBtn">Create & Join</button>
             </div>
         </div>
     </div>
@@ -108,19 +108,19 @@
     <!-- ═══ JOIN ROOM MODAL ═══ -->
     <div class="modal-overlay" id="joinModal">
         <div class="modal">
-            <h2>🔗 Unirse a Sala</h2>
+            <h2>🔗 Join Room</h2>
             <div class="form-group">
-                <label for="joinRoomId">ID DE SALA *</label>
+                <label for="joinRoomId">ROOM ID *</label>
                 <input type="text" id="joinRoomId" placeholder="Enter room ID" required>
             </div>
             <div class="form-group">
-                <label for="joinPassword">CONTRASEÑA *</label>
+                <label for="joinPassword">PASSWORD *</label>
                 <input type="password" id="joinPassword" placeholder="Room password" required>
             </div>
             <div class="modal-error" id="joinError"></div>
             <div class="modal-actions">
-                <button class="btn btn-secondary" id="joinCancelBtn">Cancelar</button>
-                <button class="btn btn-success" id="joinSubmitBtn">Unirse</button>
+                <button class="btn btn-secondary" id="joinCancelBtn">Cancel</button>
+                <button class="btn btn-success" id="joinSubmitBtn">Join Room</button>
             </div>
         </div>
     </div>
