@@ -168,16 +168,16 @@ class SignalingClient {
         this.send({ type: 'JOIN', roomId: this.roomId, token: this.token });
     }
 
-    sendOffer(sdp) {
-        this.send({ type: 'OFFER', roomId: this.roomId, payload: { sdp } });
+    sendOffer(sdp, targetPeerId) {
+        this.send({ type: 'OFFER', roomId: this.roomId, payload: { sdp, target: targetPeerId } });
     }
 
-    sendAnswer(sdp) {
-        this.send({ type: 'ANSWER', roomId: this.roomId, payload: { sdp } });
+    sendAnswer(sdp, targetPeerId) {
+        this.send({ type: 'ANSWER', roomId: this.roomId, payload: { sdp, target: targetPeerId } });
     }
 
-    sendCandidate(candidate) {
-        this.send({ type: 'CANDIDATE', roomId: this.roomId, payload: { candidate } });
+    sendCandidate(candidate, targetPeerId) {
+        this.send({ type: 'CANDIDATE', roomId: this.roomId, payload: { candidate, target: targetPeerId } });
     }
 
     /**
@@ -237,15 +237,47 @@ class SignalingClient {
 // ─────────────────────────────────────────────────────────────────────────────────
 
 class P2PConnection {
-    constructor(signaling, isInitiator = false) {
+    constructor(signaling, isInitiator = false, targetPeerId = null) {
         this.signaling = signaling;
         this.isInitiator = isInitiator;
+        this.targetPeerId = targetPeerId;
         this.pc = null;
         this.dataChannel = null;
         this.onFileReceived = null;
         this.onProgress = null;
+        // Signaling handlers are now managed externally by the controller (room-app.js)
+    }
 
-        this._setupSignalingHandlers();
+    // Handle incoming signals routed from room-app.js
+    async handleSignal(msg) {
+        if (!this.pc) await this.initialize();
+
+        switch (msg.type) {
+            case 'OFFER':
+                if (this.isInitiator) {
+                    console.log('[WebRTC] Ignoring OFFER - we are initiator');
+                    return;
+                }
+                await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
+                const answer = await this.pc.createAnswer();
+                await this.pc.setLocalDescription(answer);
+                this.signaling.sendAnswer(answer, this.targetPeerId);
+                break;
+
+            case 'ANSWER':
+                await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
+                break;
+
+            case 'CANDIDATE':
+                if (msg.payload.candidate) {
+                    try {
+                        await this.pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate));
+                    } catch (e) {
+                        console.error('[WebRTC] Error adding ICE candidate:', e);
+                    }
+                }
+                break;
+        }
     }
 
     async initialize() {
@@ -254,31 +286,27 @@ class P2PConnection {
         // ICE Candidate handling
         this.pc.onicecandidate = (event) => {
             if (event.candidate) {
-                this.signaling.sendCandidate(event.candidate);
+                this.signaling.sendCandidate(event.candidate, this.targetPeerId);
             }
         };
 
         // Connection state logging
         this.pc.onconnectionstatechange = () => {
-            console.log('[WebRTC] Connection state:', this.pc.connectionState);
+            console.log(`[WebRTC] Connection state (${this.targetPeerId}):`, this.pc.connectionState);
             if (this.pc.connectionState === 'connected') {
-                console.log('[WebRTC] ✅ Peers connected!');
+                console.log(`[WebRTC] ✅ Connected to ${this.targetPeerId}!`);
             } else if (this.pc.connectionState === 'failed') {
-                console.error('[WebRTC] ❌ Connection failed');
+                console.error(`[WebRTC] ❌ Connection failed to ${this.targetPeerId}`);
             }
         };
 
         this.pc.oniceconnectionstatechange = () => {
-            console.log('[WebRTC] ICE connection state:', this.pc.iceConnectionState);
-        };
-
-        this.pc.onsignalingstatechange = () => {
-            console.log('[WebRTC] Signaling state:', this.pc.signalingState);
+            console.log(`[WebRTC] ICE state (${this.targetPeerId}):`, this.pc.iceConnectionState);
         };
 
         // DataChannel handling (for receiver)
         this.pc.ondatachannel = (event) => {
-            console.log('[WebRTC] DataChannel received');
+            console.log(`[WebRTC] DataChannel received from ${this.targetPeerId}`);
             this._setupDataChannel(event.channel);
         };
 
@@ -289,71 +317,28 @@ class P2PConnection {
     }
 
     async becomeInitiator() {
-        if (this.isInitiator) {
-            console.log('[WebRTC] Already initiator, skipping');
-            return;
-        }
-        if (this.dataChannel && this.dataChannel.readyState === 'open') {
-            console.log('[WebRTC] DataChannel already open, skipping');
-            return;
-        }
+        if (this.isInitiator) return;
+        if (this.dataChannel && this.dataChannel.readyState === 'open') return;
+
         this.isInitiator = true;
-        console.log('[WebRTC] Becoming initiator, creating offer...');
+        console.log(`[WebRTC] Initiating connection to ${this.targetPeerId}...`);
         await this._createDataChannelAndOffer();
     }
 
     async _createDataChannelAndOffer() {
         try {
             if (!this.dataChannel) {
-                console.log('[WebRTC] Creating DataChannel...');
-                this.dataChannel = this.pc.createDataChannel('fileTransfer', {
-                    ordered: true,
-                });
+                this.dataChannel = this.pc.createDataChannel('fileTransfer', { ordered: true });
                 this._setupDataChannel(this.dataChannel);
             }
 
-            console.log('[WebRTC] Creating offer...');
             const offer = await this.pc.createOffer();
             await this.pc.setLocalDescription(offer);
-            this.signaling.sendOffer(offer);
-            console.log('[WebRTC] Offer sent');
+            this.signaling.sendOffer(offer, this.targetPeerId);
+            console.log(`[WebRTC] Offer sent to ${this.targetPeerId}`);
         } catch (e) {
             console.error('[WebRTC] Error creating offer:', e);
         }
-    }
-
-    _setupSignalingHandlers() {
-        this.signaling.on('OFFER', async (msg) => {
-            if (this.isInitiator) {
-                console.log('[WebRTC] Ignoring OFFER - we are initiator');
-                return;
-            }
-            if (!this.pc) await this.initialize();
-            await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
-            const answer = await this.pc.createAnswer();
-            await this.pc.setLocalDescription(answer);
-            this.signaling.sendAnswer(answer);
-        });
-
-        this.signaling.on('ANSWER', async (msg) => {
-            if (!this.pc) {
-                console.log('[WebRTC] Ignoring ANSWER - no peer connection');
-                return;
-            }
-            await this.pc.setRemoteDescription(new RTCSessionDescription(msg.payload.sdp));
-        });
-
-        this.signaling.on('CANDIDATE', async (msg) => {
-            if (!this.pc) {
-                console.log('[WebRTC] Ignoring CANDIDATE - no peer connection');
-                return;
-            }
-            try {
-                await this.pc.addIceCandidate(new RTCIceCandidate(msg.payload.candidate));
-            } catch (e) {
-                console.error('[WebRTC] Error adding ICE candidate:', e);
-            }
-        });
     }
 
     _setupDataChannel(channel) {

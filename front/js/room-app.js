@@ -22,10 +22,13 @@ if (!roomId || !token) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 let signaling = null;
-let p2p = null;
-let peers = 0;
+const peers = new Map(); // peerId -> P2PConnection
+let myPeerId = null; // Will be assigned by OFFER/ANSWER handshake if needed, or we rely on tracking remotes. 
+// Actually, we don't strictly need myPeerId if we tracking peers by their IDs from signaling.
 let filesSentCount = 0;
 let channelCheckInterval = null;
+let isReceiving = false;
+let isSending = false;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  DOM REFS
@@ -85,41 +88,69 @@ async function connect() {
     log('Connecting to signaling server...');
 
     signaling = new SignalingClient(roomId, token);
-    p2p = new P2PConnection(signaling, false);
 
     // ── Signaling events ──
     signaling.on('ROOM_INFO', async (msg) => {
-        log(`Joined room: ${msg.roomId} (${msg.currentPeers}/${msg.maxPeers} peers)`);
-        peers = msg.currentPeers;
-        peerCountEl.textContent = peers;
+        log(`Joined room: ${msg.roomId} (${msg.currentPeers}/${msg.maxPeers} peers in room)`);
+        updatePeerCount(msg.currentPeers);
         updateConnectionUI('connected');
 
-        await p2p.initialize();
-
-        // Backend decides who initiates — prevents glare (both sending OFFERs)
-        if (msg.shouldInitiate) {
-            await p2p.becomeInitiator();
-        }
+        // In Mesh, existing peers initiated connections to us. 
+        // We just wait for OFFERS.
     });
 
     signaling.on('PEER_JOINED', async (msg) => {
-        peers = msg.currentPeers;
-        peerCountEl.textContent = peers;
+        updatePeerCount(msg.currentPeers);
         log(`Peer joined: ${msg.peerId}`);
-        // Do NOT becomeInitiator here — the new peer will initiate via shouldInitiate
+
+        // We are an existing peer. We MUST initiate connection to the newcomer.
+        // This prevents glare and ensures mesh formation.
+        createConnection(msg.peerId, true);
     });
 
     signaling.on('PEER_LEFT', (msg) => {
-        peers = msg.currentPeers;
-        peerCountEl.textContent = peers;
+        updatePeerCount(msg.currentPeers);
         log(`Peer left: ${msg.peerId}`);
-        updateDropZone();
+
+        const pc = peers.get(msg.peerId);
+        if (pc) {
+            pc.close();
+            peers.delete(msg.peerId);
+            updateDropZone();
+        }
     });
+
+    // ── Signaling Routing ──
+    // Route messages to specific P2PConnection instances
+    const routeSignal = async (msg, type) => {
+        const targetId = msg.peerId; // In incoming msg, peerId is the SENDER.
+        if (!targetId) {
+            console.warn('[Signaling] Received signal without peerId:', msg);
+            return;
+        }
+
+        let pc = peers.get(targetId);
+
+        // If we receive an OFFER from a peer we don't know yet, create a connection
+        if (!pc && type === 'OFFER') {
+            log(`Received OFFER from ${targetId} - accepting connection`);
+            pc = createConnection(targetId, false);
+        }
+
+        if (pc) {
+            await pc.handleSignal(msg);
+        } else {
+            console.warn(`[Signaling] Ignored ${type} from unknown peer ${targetId}`);
+        }
+    };
+
+    signaling.on('OFFER', msg => routeSignal(msg, 'OFFER'));
+    signaling.on('ANSWER', msg => routeSignal(msg, 'ANSWER'));
+    signaling.on('CANDIDATE', msg => routeSignal(msg, 'CANDIDATE'));
 
     signaling.on('ERROR', (msg) => {
         log(`❌ Error: ${msg.message}`);
         updateConnectionUI('disconnected');
-        // Backend closes WS on auth errors — redirect after showing the error
         setTimeout(() => { window.location.href = 'index.html'; }, 2000);
     });
 
@@ -128,76 +159,9 @@ async function connect() {
         updateConnectionUI('disconnected');
         dropZone.classList.add('disabled');
         clearInterval(channelCheckInterval);
+        peers.forEach(pc => pc.close());
+        peers.clear();
     });
-
-    // ── P2P events ──
-    p2p.onProgress = (progress) => {
-        const cancelBtn = document.getElementById('cancelTransferBtn');
-
-        if (progress.type === 'error') {
-            progressName.textContent = `❌ ${progress.name}`;
-            progressPercent.textContent = 'Cancelled';
-            progressFill.style.backgroundColor = 'var(--error)';
-            cancelBtn.style.display = 'none';
-            setTimeout(() => {
-                progressSection.classList.remove('active');
-                progressFill.style.backgroundColor = ''; // Reset
-            }, 3000);
-            return;
-        }
-
-        progressSection.classList.add('active');
-        progressIcon.textContent = progress.type === 'send' ? '↑' : '↓';
-        progressName.textContent = progress.name;
-        progressPercent.textContent = `${progress.percent}%`;
-        progressFill.style.width = `${progress.percent}%`;
-        progressLoaded.textContent = formatSize(progress.loaded);
-        progressTotal.textContent = formatSize(progress.total);
-
-        // Show cancel button only if transferring
-        if (parseFloat(progress.percent) < 100) {
-            cancelBtn.style.display = 'block';
-            cancelBtn.onclick = () => p2p.cancelTransfer();
-        } else {
-            cancelBtn.style.display = 'none';
-        }
-
-        if (parseFloat(progress.percent) >= 100) {
-            if (progress.type === 'send') {
-                filesSentCount++;
-                filesSentEl.textContent = filesSentCount;
-                progressName.textContent = 'Done';
-                setTimeout(() => progressSection.classList.remove('active'), 2000);
-            } else {
-                // For receiver, wait for onFileReceived
-                progressName.textContent = 'Finalizing...';
-                progressPercent.textContent = '100%';
-            }
-        }
-    };
-
-    p2p.onFileReceived = (file) => {
-        log(`✓ File received: ${file.name} (${formatSize(file.size)})`);
-        filesSentCount++;
-        filesSentEl.textContent = filesSentCount;
-
-        receivedSection.style.display = 'block';
-        const url = URL.createObjectURL(file.blob);
-        const item = document.createElement('div');
-        item.className = 'file-item';
-        item.innerHTML = `
-            <div class="file-info">
-                <span class="file-icon">📄</span>
-                <div>
-                    <div class="file-name">${file.name}</div>
-                    <div class="file-size">${formatSize(file.size)}</div>
-                </div>
-            </div>
-            <a href="${url}" download="${file.name}" class="download-btn">Download</a>
-        `;
-        receivedList.appendChild(item);
-        setTimeout(() => progressSection.classList.remove('active'), 2000);
-    };
 
     try {
         await signaling.connect();
@@ -206,16 +170,127 @@ async function connect() {
         updateConnectionUI('disconnected');
     }
 
-    // Monitor DataChannel state
+    // Monitor DataChannels
     channelCheckInterval = setInterval(() => {
-        if (p2p?.dataChannel) {
-            const state = p2p.dataChannel.readyState;
-            dataChannelStatusEl.textContent = state === 'open' ? 'Active' : state;
+        // Update status based on if ANY channel is open
+        const activePeers = Array.from(peers.values()).filter(pc => pc.dataChannel?.readyState === 'open').length;
+        if (activePeers > 0) {
+            dataChannelStatusEl.textContent = `${activePeers} Connected`;
             updateDropZone();
         } else {
             dataChannelStatusEl.textContent = '—';
         }
     }, 500);
+}
+
+function createConnection(peerId, isInitiator) {
+    if (peers.has(peerId)) return peers.get(peerId);
+
+    const pc = new P2PConnection(signaling, isInitiator, peerId);
+    peers.set(peerId, pc);
+
+    pc.onProgress = (progress) => handleProgress(progress, peerId);
+    pc.onFileReceived = (file) => handleFileReceived(file, peerId);
+
+    return pc;
+}
+
+function handleProgress(progress, peerId) {
+    // Simple UI strategy: Show progress of the most active transfer or just overlay them.
+    // For MVP Mesh: If multiple transfers happen, the bar might jump. 
+    // We'll trust the "Exclusive Send" rule (only one sender at a time) to keep it sane.
+
+    const cancelBtn = document.getElementById('cancelTransferBtn');
+
+    if (progress.type === 'error') {
+        progressName.textContent = `❌ ${progress.name}`;
+        progressPercent.textContent = 'Cancelled';
+        progressFill.style.backgroundColor = 'var(--error)';
+        cancelBtn.style.display = 'none';
+        isReceiving = false;
+        isSending = false;
+        setTimeout(() => {
+            progressSection.classList.remove('active');
+            progressFill.style.backgroundColor = '';
+        }, 3000);
+        return;
+    }
+
+    progressSection.classList.add('active');
+
+    // Broadcast status
+    if (progress.type === 'send') {
+        isSending = true;
+        progressIcon.textContent = '↑';
+        progressName.textContent = `Broadcasting: ${progress.name}`;
+    } else {
+        isReceiving = true;
+        progressIcon.textContent = '↓';
+        progressName.textContent = `${progress.name} (from ${peerId.substr(0, 4)}...)`;
+    }
+
+    progressPercent.textContent = `${progress.percent}%`;
+    progressFill.style.width = `${progress.percent}%`;
+    progressLoaded.textContent = formatSize(progress.loaded);
+    progressTotal.textContent = formatSize(progress.total);
+
+    if (parseFloat(progress.percent) < 100) {
+        cancelBtn.style.display = 'block';
+        cancelBtn.onclick = () => {
+            // Cancel ALL for broadcast, or specific? 
+            // Currently cancels the specific peer reporting progress.
+            // For broadcast, we should probably cancel all.
+            if (isSending) {
+                peers.forEach(p => p.cancelTransfer());
+            } else {
+                const pc = peers.get(peerId);
+                if (pc) pc.cancelTransfer();
+            }
+        };
+    } else {
+        cancelBtn.style.display = 'none';
+    }
+
+    if (parseFloat(progress.percent) >= 100) {
+        if (progress.type === 'send') {
+            // Wait for all? For now, just show Done when this one finishes. 
+            // Ideally we track all.
+        } else {
+            progressName.textContent = 'Finalizing...';
+        }
+    }
+}
+
+function handleFileReceived(file, peerId) {
+    log(`✓ Received ${file.name} from ${peerId}`);
+    filesSentCount++; // Count received too? User metric seems to be total activity.
+    isReceiving = false;
+
+    receivedSection.style.display = 'block';
+    const url = URL.createObjectURL(file.blob);
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    item.innerHTML = `
+        <div class="file-info">
+            <span class="file-icon">📄</span>
+            <div>
+                <div class="file-name">${file.name}</div>
+                <div class="file-size">${formatSize(file.size)}</div>
+                <div class="file-peer">From: ${peerId}</div>
+            </div>
+        </div>
+        <a href="${url}" download="${file.name}" class="download-btn">Download</a>
+    `;
+    receivedList.appendChild(item);
+
+    // Slight delay to clear UI if no other transfers
+    setTimeout(() => {
+        if (!isReceiving && !isSending) progressSection.classList.remove('active');
+    }, 2000);
+}
+
+function updatePeerCount(count) {
+    peerCountEl.textContent = count;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -230,13 +305,21 @@ function updateConnectionUI(state) {
 }
 
 function updateDropZone() {
-    const ready = p2p?.dataChannel?.readyState === 'open' && peers >= 2;
-    if (ready) {
+    // Ready if at least one peer connected
+    const activePeers = Array.from(peers.values()).filter(pc => pc.dataChannel?.readyState === 'open').length;
+
+    // Also check if we are currently busy
+    const busy = isReceiving || isSending;
+
+    if (activePeers > 0 && !busy) {
         dropZone.classList.remove('disabled');
-        dropZone.querySelector('p').textContent = 'Files are sent directly P2P — never touch the server';
+        dropZone.querySelector('p').textContent = `Broadcast to ${activePeers} peer${activePeers > 1 ? 's' : ''}`;
+    } else if (busy) {
+        dropZone.classList.add('disabled');
+        dropZone.querySelector('p').textContent = 'Transfer in progress...';
     } else {
         dropZone.classList.add('disabled');
-        dropZone.querySelector('p').textContent = 'Waiting for peer connection...';
+        dropZone.querySelector('p').textContent = 'Waiting for peers...';
     }
 }
 
@@ -274,33 +357,51 @@ fileInput.addEventListener('change', async (e) => {
     fileInput.value = '';
 });
 
+
 async function sendFileWithLog(file) {
-    if (!p2p?.dataChannel || p2p.dataChannel.readyState !== 'open') {
-        log('❌ DataChannel not ready');
+    const activePeers = Array.from(peers.values()).filter(pc => pc.dataChannel?.readyState === 'open');
+
+    if (activePeers.length === 0) {
+        log('❌ No active peers to send to');
         return;
     }
-    log(`↑ Sending: ${file.name} (${formatSize(file.size)})`);
+
+    log(`↑ Broadcasting: ${file.name} (${formatSize(file.size)}) to ${activePeers.length} peers`);
+    filesSentCount++;
+    filesSentEl.textContent = filesSentCount;
+    isSending = true;
+    updateDropZone();
+
     try {
-        await p2p.sendFile(file);
-        log(`✅ Sent: ${file.name}`);
+        // Broadcast to all
+        const promises = activePeers.map(pc => pc.sendFile(file));
+        await Promise.all(promises);
+
+        log(`✅ Broadcast complete: ${file.name}`);
+        progressName.textContent = 'Done';
+        setTimeout(() => {
+            isSending = false;
+            progressSection.classList.remove('active');
+            updateDropZone();
+        }, 2000);
+
     } catch (err) {
-        log(`❌ Send failed: ${err.message}`);
+        log(`❌ Broadcast failed: ${err.message}`);
+        isSending = false;
+        updateDropZone();
     }
 }
 
-// ═══════════════════════════════════════════════════════════════════════════════
-//  LEAVE
-// ═══════════════════════════════════════════════════════════════════════════════
-
 document.getElementById('leaveBtn').onclick = () => {
-    if (p2p) p2p.close();
+    peers.forEach(pc => pc.close());
+    peers.clear();
     if (signaling) signaling.close();
     clearInterval(channelCheckInterval);
     window.location.href = 'index.html';
 };
 
 window.addEventListener('beforeunload', () => {
-    if (p2p) p2p.close();
+    peers.forEach(pc => pc.close());
     if (signaling) signaling.close();
 });
 
