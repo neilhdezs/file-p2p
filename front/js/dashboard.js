@@ -13,6 +13,13 @@ let sseSource = null;
 let roomsMap = new Map(); // For diffing updates
 
 // ═══════════════════════════════════════════════════════════════════════════════
+//  DOM REFS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+const grid = document.getElementById('roomsGrid');
+const empty = document.getElementById('emptyState');
+
+// ═══════════════════════════════════════════════════════════════════════════════
 //  SSE CONNECTION
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -61,6 +68,9 @@ function renderRooms() {
             });
         }
     });
+
+    const search = document.getElementById('searchInput').value.toLowerCase();
+    const filtered = rooms.filter(r => r.roomId.toLowerCase().includes(search));
 
     // 1. Handle empty state
     if (filtered.length === 0) {
