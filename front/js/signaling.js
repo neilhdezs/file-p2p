@@ -27,20 +27,17 @@
 
 const DEFAULT_CONFIG = {
     // URL del servidor de señalización WebSocket
-    SIGNALING_URL: `ws://${window.location.hostname}:5100/ws/signaling`,
+    // Se ajusta dinámicamente al protocolo (ws/wss) y puerto actual (nginx:5080 o tunnel:443)
+    SIGNALING_URL: `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/signaling`,
 
     // URL del API REST del backend
-    API_URL: `http://${window.location.hostname}:5100`,
+    API_URL: window.location.origin,
 
     // ICE Servers (STUN/TURN) for NAT Traversal
+    // Usamos solo Google STUN públicos porque el TURN local no es accesible desde internet
     ICE_SERVERS: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        {
-            urls: 'turn:192.168.1.24:5478',
-            username: 'p2puser',
-            credential: 'p2ppassword'
-        }
+        { urls: 'stun:stun1.l.google.com:19302' }
     ],
 
     // Backpressure Thresholds (CRITICAL for large files)
