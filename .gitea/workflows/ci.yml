@@ -122,7 +122,7 @@ jobs:
       - name: "✅ Verificar servicios"
         run: |
           echo "Esperando que los servicios arranquen..."
-          sleep 20
+          sleep 10
           
           echo "Verificando Backend..."
           curl -f http://${{ env.SERVER_IP }}:5100/health && echo " ✅ Backend OK"
