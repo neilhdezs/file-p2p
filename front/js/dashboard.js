@@ -17,9 +17,6 @@ let roomsMap = new Map(); // For diffing updates
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function connectSSE() {
-    const dot = document.getElementById('sseDot');
-    const label = document.getElementById('sseLabel');
-
     sseSource = new EventSource(`${CONFIG.API_URL}/api/rooms/events`);
 
     sseSource.addEventListener('rooms', (e) => {
@@ -42,16 +39,10 @@ function connectSSE() {
     });
 
     sseSource.onopen = () => {
-        dot.classList.add('connected');
-        dot.classList.remove('disconnected');
-        label.textContent = 'Live';
         console.log('[SSE] Connected');
     };
 
     sseSource.onerror = () => {
-        dot.classList.add('disconnected');
-        dot.classList.remove('connected');
-        label.textContent = 'Offline';
         console.warn('[SSE] Connection error, will auto-reconnect');
     };
 }
