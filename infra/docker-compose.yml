@@ -97,7 +97,7 @@ services:
   tunnel:
     image: cloudflare/cloudflared:latest
     container_name: p2p-tunnel
-    command: tunnel --url http://frontend:80
+    command: tunnel --url http://frontend:80 --protocol http2
     restart: unless-stopped
     depends_on:
       - frontend
