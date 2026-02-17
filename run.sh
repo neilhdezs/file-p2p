@@ -28,9 +28,9 @@ if [ "$JAVA_VERSION" -lt 25 ]; then
 fi
 
 # Build if needed
-if [ ! -f "target/signaling-server-1.0.0.jar" ]; then
+if [ ! -f "back/target/signaling-server-1.0.0.jar" ]; then
     echo -e "${YELLOW}Building project...${NC}"
-    mvn clean package -DskipTests -q
+    mvn -f back/pom.xml clean package -DskipTests -q
 fi
 
 # JVM flags for ultra-low latency
@@ -43,7 +43,7 @@ JVM_OPTS=(
     "-XX:+AlwaysPreTouch"
     "-XX:+UseStringDeduplication"
     "-Djdk.virtualThreadScheduler.parallelism=0"
-    "-Djava.util.logging.config.file=src/main/resources/logging.properties"
+    "-Djava.util.logging.config.file=back/src/main/resources/logging.properties"
 )
 
 # Port configuration
@@ -56,5 +56,5 @@ echo -e "JVM: ${JVM_OPTS[*]}"
 echo ""
 
 # Run the server
-exec java "${JVM_OPTS[@]}" -Dserver.port="$PORT" -jar target/signaling-server-1.0.0.jar
+exec java "${JVM_OPTS[@]}" -Dserver.port="$PORT" -jar back/target/signaling-server-1.0.0.jar
 
