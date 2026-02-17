@@ -7,6 +7,12 @@
     z-index: 1;
 }
 
+@media (max-width: 640px) {
+    .container {
+        padding: 1rem;
+    }
+}
+
 .container--narrow {
     max-width: 800px;
 }
@@ -14,9 +20,11 @@
 /* ── Grid System ── */
 .rooms-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    /* Use auto-fill to keep column size consistent. justify-content center helps balance it. */
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 1.5rem;
     margin-top: 2rem;
+    justify-content: center;
 }
 
 /* Make empty state span full width to stay centered */

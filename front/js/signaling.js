@@ -17,10 +17,10 @@
 // CONFIGURACIÓN
 // ─────────────────────────────────────────────────────────────────────────────────
 //
-// Sobrescribir definiendo window.P2P_CONFIG antes de cargar este script:
+// Override by defining window.P2P_CONFIG before loading this script:
 //
 //   <script>
-//     window.P2P_CONFIG = { SIGNALING_URL: 'ws://mi-servidor.com/ws/signaling' };
+//     window.P2P_CONFIG = { SIGNALING_URL: 'ws://myserver.com/ws/signaling' };
 //   </script>
 //   <script src="signaling.js"></script>
 // ─────────────────────────────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ const DEFAULT_CONFIG = {
     // URL del API REST del backend
     API_URL: `http://${window.location.hostname}:5100`,
 
-    // Servidores ICE (STUN/TURN) para NAT Traversal
+    // ICE Servers (STUN/TURN) for NAT Traversal
     ICE_SERVERS: [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
@@ -43,18 +43,18 @@ const DEFAULT_CONFIG = {
         }
     ],
 
-    // Umbrales de Backpressure (CRÍTICO para archivos grandes)
-    BUFFER_HIGH_THRESHOLD: 1024 * 1024,      // 1MB
-    BUFFER_LOW_THRESHOLD: 256 * 1024,         // 256KB
+    // Backpressure Thresholds (CRITICAL for large files)
+    BUFFER_HIGH_THRESHOLD: 4 * 1024 * 1024,      // 4MB
+    BUFFER_LOW_THRESHOLD: 1024 * 1024,           // 1MB
 
-    // Tamaño de chunk para transferencia
+    // Chunk size for transfer
     CHUNK_SIZE: 64 * 1024,                    // 64KB
 
-    // Intervalo de reporte de progreso al servidor (ms)
+    // Progress report interval to server (ms)
     PROGRESS_REPORT_INTERVAL: 1000,           // 1s
 };
 
-// Merge con configuración personalizada
+// Merge with custom config
 const CONFIG = { ...DEFAULT_CONFIG, ...(window.P2P_CONFIG || {}) };
 
 // ─────────────────────────────────────────────────────────────────────────────────
@@ -441,6 +441,7 @@ class P2PConnection {
         }
 
         console.log(`[Send] Starting: ${file.name} (${this._formatSize(file.size)})`);
+        this.isCancelled = false; // Ensure fresh state
 
         // Send metadata first
         this.dataChannel.send(JSON.stringify({
@@ -450,18 +451,31 @@ class P2PConnection {
             mimeType: file.type || 'application/octet-stream'
         }));
 
+        // Dynamic Buffer Optimization (Formula-based)
+        // Balances memory usage vs throughput.
+        // Rule: Use 2% of file size as buffer, clamped between 1MB and 16MB.
+        const MIN_BUFFER = 1 * 1024 * 1024;   // 1MB
+        const MAX_BUFFER = 16 * 1024 * 1024;  // 16MB
+        const RATIO = 0.02;                   // 2%
+
+        let bufferLimit = Math.floor(file.size * RATIO);
+        if (bufferLimit < MIN_BUFFER) bufferLimit = MIN_BUFFER;
+        if (bufferLimit > MAX_BUFFER) bufferLimit = MAX_BUFFER;
+
+        console.log(`[Send] Optimization: Buffer Limit = ${this._formatSize(bufferLimit)} (for ${this._formatSize(file.size)})`);
+
         let offset = 0;
         const reader = file.stream().getReader();
 
         while (true) {
-            await this._waitForBufferDrain();
+            await this._waitForBufferDrain(bufferLimit);
 
             const { done, value } = await reader.read();
             if (done || this.isCancelled) break;
 
             for (let i = 0; i < value.length; i += CONFIG.CHUNK_SIZE) {
                 if (this.isCancelled) break;
-                await this._waitForBufferDrain();
+                await this._waitForBufferDrain(bufferLimit);
 
                 const chunk = value.slice(i, i + CONFIG.CHUNK_SIZE);
                 this.dataChannel.send(chunk);
@@ -527,7 +541,7 @@ class P2PConnection {
                 console.log('[Receive] Transfer cancelled by peer');
                 this._receiveBuffer = [];
                 this._receiveMeta = null;
-                this.isCancelled = false;
+                this.isCancelled = true; // Stop any active transfer loop
                 if (this.onProgress) {
                     this.onProgress({ type: 'error', name: 'Transfer cancelled by peer' });
                 }
@@ -555,7 +569,7 @@ class P2PConnection {
         }
     }
 
-    _waitForBufferDrain() {
+    _waitForBufferDrain(limit = CONFIG.BUFFER_HIGH_THRESHOLD) {
         return new Promise((resolve) => {
             const check = () => {
                 if (!this.dataChannel || this.dataChannel.readyState !== 'open') {
@@ -563,10 +577,10 @@ class P2PConnection {
                     return;
                 }
 
-                if (this.dataChannel.bufferedAmount < CONFIG.BUFFER_HIGH_THRESHOLD) {
+                if (this.dataChannel.bufferedAmount < limit) {
                     resolve();
                 } else {
-                    setTimeout(check, 10);
+                    setTimeout(check, 5); // Faster polling for smoother throughput
                 }
             };
             check();
