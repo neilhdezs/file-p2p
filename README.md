@@ -4,7 +4,7 @@
 
 > **Servidor de señalización de ultra-baja latencia** para transferencia de archivos peer-to-peer usando WebRTC.
 
-## 📚 Índice
+## 📚 Índice 
 
 1. [Introducción](#-introducción)
 2. [Arquitectura del Sistema](#-arquitectura-del-sistema)
