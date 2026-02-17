@@ -92,6 +92,11 @@ async function connect() {
     // ── Signaling events ──
     signaling.on('ROOM_INFO', async (msg) => {
         log(`Joined room: ${msg.roomId} (${msg.currentPeers}/${msg.maxPeers} peers in room)`);
+
+        // Capture my Peer ID assigned by server
+        myPeerId = msg.peerId;
+        console.log('[Room] Allocated Peer ID:', myPeerId);
+
         updatePeerCount(msg.currentPeers);
         updateConnectionUI('connected');
 
@@ -124,6 +129,15 @@ async function connect() {
     // Route messages to specific P2PConnection instances
     const routeSignal = async (msg, type) => {
         const targetId = msg.peerId; // In incoming msg, peerId is the SENDER.
+
+        // TARGET CHECK: Ignore signals not intended for us
+        // The payload usually contains 'target'.
+        const payload = msg.payload || {};
+        if (payload.target && myPeerId && payload.target !== myPeerId) {
+            console.log(`[Signaling] Ignoring signal from ${targetId} for different target: ${payload.target}`);
+            return;
+        }
+
         if (!targetId) {
             console.warn('[Signaling] Received signal without peerId:', msg);
             return;
@@ -191,6 +205,9 @@ function createConnection(peerId, isInitiator) {
 
     pc.onProgress = (progress) => handleProgress(progress, peerId);
     pc.onFileReceived = (file) => handleFileReceived(file, peerId);
+
+    // Initialize WebRTC (creates Offer if initiator)
+    pc.initialize().catch(err => console.error(`[P2P] Init failed for ${peerId}:`, err));
 
     return pc;
 }
@@ -311,25 +328,30 @@ function updateDropZone() {
     // Also check if we are currently busy
     const busy = isReceiving || isSending;
 
+    const statusEl = document.getElementById('dropStatus');
+    if (!statusEl) return;
+
     if (activePeers > 0 && !busy) {
         dropZone.classList.remove('disabled');
-        dropZone.querySelector('p').textContent = `Broadcast to ${activePeers} peer${activePeers > 1 ? 's' : ''}`;
+        statusEl.textContent = `Broadcast to ${activePeers} peer${activePeers > 1 ? 's' : ''}`;
     } else if (busy) {
         dropZone.classList.add('disabled');
-        dropZone.querySelector('p').textContent = 'Transfer in progress...';
+        statusEl.textContent = 'Transfer in progress...';
     } else {
         dropZone.classList.add('disabled');
-        dropZone.querySelector('p').textContent = 'Waiting for peers...';
+        statusEl.textContent = 'Waiting for peers...';
     }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  FILE HANDLING
+//  FILE HANDLING (Multi-file & Folders)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-dropZone.addEventListener('click', () => {
-    if (!dropZone.classList.contains('disabled')) fileInput.click();
-});
+const folderInput = document.getElementById('folderInput');
+
+// Trigger inputs
+document.getElementById('triggerFile').onclick = (e) => { e.preventDefault(); fileInput.click(); };
+document.getElementById('triggerFolder').onclick = (e) => { e.preventDefault(); folderInput.click(); };
 
 dropZone.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -345,8 +367,20 @@ dropZone.addEventListener('drop', async (e) => {
     dropZone.classList.remove('dragover');
     if (dropZone.classList.contains('disabled')) return;
 
-    for (const file of e.dataTransfer.files) {
-        await sendFileWithLog(file);
+    const items = e.dataTransfer.items;
+    if (items) {
+        // Use DataTransferItemList interface to access the file(s)
+        for (let i = 0; i < items.length; i++) {
+            const item = items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : items[i].getAsEntry();
+            if (item) {
+                await traverseFileTree(item);
+            }
+        }
+    } else {
+        // Fallback
+        for (const file of e.dataTransfer.files) {
+            await sendFileWithLog(file);
+        }
     }
 });
 
@@ -357,6 +391,37 @@ fileInput.addEventListener('change', async (e) => {
     fileInput.value = '';
 });
 
+folderInput.addEventListener('change', async (e) => {
+    for (const file of e.target.files) {
+        await sendFileWithLog(file);
+    }
+    folderInput.value = '';
+});
+
+async function traverseFileTree(item, path = '') {
+    if (item.isFile) {
+        // Get file
+        item.file(async (file) => {
+            // file.fullPath or path + file.name could be used if we wanted to send paths.
+            // For now, we just send the file content efficiently.
+            // If user wants structure, we'd need to modify protocol to send metadata 'path'.
+            // Current protocol: name only.
+            console.log(`[Scanner] Found file: ${path}${file.name}`);
+            await sendFileWithLog(file);
+        });
+    } else if (item.isDirectory) {
+        // Get folder contents
+        const dirReader = item.createReader();
+        const entries = await new Promise((resolve) => {
+            dirReader.readEntries(resolve);
+        });
+        for (const entry of entries) {
+            await traverseFileTree(entry, path + item.name + '/');
+        }
+    }
+}
+
+let activeUploads = 0;
 
 async function sendFileWithLog(file) {
     const activePeers = Array.from(peers.values()).filter(pc => pc.dataChannel?.readyState === 'open');
@@ -366,29 +431,34 @@ async function sendFileWithLog(file) {
         return;
     }
 
-    log(`↑ Broadcasting: ${file.name} (${formatSize(file.size)}) to ${activePeers.length} peers`);
-    filesSentCount++;
-    filesSentEl.textContent = filesSentCount;
+    activeUploads++;
     isSending = true;
     updateDropZone();
 
+    log(`↑ Broadcasting: ${file.name} (${formatSize(file.size)}) to ${activePeers.length} peers`);
+    filesSentCount++;
+    filesSentEl.textContent = filesSentCount;
+
     try {
-        // Broadcast to all
         const promises = activePeers.map(pc => pc.sendFile(file));
         await Promise.all(promises);
 
         log(`✅ Broadcast complete: ${file.name}`);
-        progressName.textContent = 'Done';
-        setTimeout(() => {
-            isSending = false;
-            progressSection.classList.remove('active');
-            updateDropZone();
-        }, 2000);
 
     } catch (err) {
         log(`❌ Broadcast failed: ${err.message}`);
-        isSending = false;
-        updateDropZone();
+    } finally {
+        activeUploads--;
+        if (activeUploads === 0) {
+            progressName.textContent = 'Done';
+            setTimeout(() => {
+                if (activeUploads === 0) { // Check again in case new ones started
+                    isSending = false;
+                    progressSection.classList.remove('active');
+                    updateDropZone();
+                }
+            }, 2000);
+        }
     }
 }
 
