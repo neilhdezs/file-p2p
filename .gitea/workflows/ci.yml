@@ -55,7 +55,12 @@ jobs:
       # 3. Copiar archivos al servidor
       # ─────────────────────────────────────────────────────────────────────────
       - name: "📤 Copiar archivos al servidor"
+        env:
+          TUNNEL_TOKEN: ${{ secrets.TUNNEL_TOKEN }}
         run: |
+          # Inject secrets into .env
+          echo "TUNNEL_TOKEN=${TUNNEL_TOKEN}" > infra/.env
+          
           # Crear directorio en el servidor
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
           
