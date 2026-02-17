@@ -12,6 +12,10 @@
     margin-bottom: 0.5rem;
 }
 
+.log-container {
+    margin-bottom: 1rem;
+}
+
 .log-box {
     background: var(--bg-card);
     border: 1px solid var(--border);

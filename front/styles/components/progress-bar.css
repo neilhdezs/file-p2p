@@ -53,6 +53,29 @@
     margin-bottom: 0.75rem;
 }
 
+.p-icon {
+    font-size: 1.2rem;
+    margin-right: 0.5rem;
+}
+
+.p-name {
+    font-weight: 600;
+    font-size: 0.9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-right: auto;
+    /* Push percent to right */
+    margin-left: 0.5rem;
+}
+
+.p-pct {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.9rem;
+    color: var(--accent-light);
+    margin-left: 1rem;
+}
+
 .progress-filename {
     font-weight: 600;
     font-size: 0.9rem;

@@ -147,7 +147,7 @@ async function connect() {
         }
 
         progressSection.classList.add('active');
-        progressIcon.textContent = progress.type === 'send' ? '⬆' : '⬇';
+        progressIcon.textContent = progress.type === 'send' ? '↑' : '↓';
         progressName.textContent = progress.name;
         progressPercent.textContent = `${progress.percent}%`;
         progressFill.style.width = `${progress.percent}%`;
@@ -166,14 +166,18 @@ async function connect() {
             if (progress.type === 'send') {
                 filesSentCount++;
                 filesSentEl.textContent = filesSentCount;
+                progressName.textContent = 'Done';
+                setTimeout(() => progressSection.classList.remove('active'), 2000);
+            } else {
+                // For receiver, wait for onFileReceived
+                progressName.textContent = 'Finalizing...';
+                progressPercent.textContent = '100%';
             }
-            // Hide progress bar after delay for both send and receive
-            setTimeout(() => progressSection.classList.remove('active'), 2000);
         }
     };
 
     p2p.onFileReceived = (file) => {
-        log(`✅ File received: ${file.name} (${formatSize(file.size)})`);
+        log(`✓ File received: ${file.name} (${formatSize(file.size)})`);
         filesSentCount++;
         filesSentEl.textContent = filesSentCount;
 
@@ -206,7 +210,7 @@ async function connect() {
     channelCheckInterval = setInterval(() => {
         if (p2p?.dataChannel) {
             const state = p2p.dataChannel.readyState;
-            dataChannelStatusEl.textContent = state === 'open' ? '✅' : state;
+            dataChannelStatusEl.textContent = state === 'open' ? 'Active' : state;
             updateDropZone();
         } else {
             dataChannelStatusEl.textContent = '—';
@@ -275,7 +279,7 @@ async function sendFileWithLog(file) {
         log('❌ DataChannel not ready');
         return;
     }
-    log(`⬆ Sending: ${file.name} (${formatSize(file.size)})`);
+    log(`↑ Sending: ${file.name} (${formatSize(file.size)})`);
     try {
         await p2p.sendFile(file);
         log(`✅ Sent: ${file.name}`);
