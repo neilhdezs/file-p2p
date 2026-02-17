@@ -132,6 +132,20 @@ async function connect() {
 
     // ── P2P events ──
     p2p.onProgress = (progress) => {
+        const cancelBtn = document.getElementById('cancelTransferBtn');
+
+        if (progress.type === 'error') {
+            progressName.textContent = `❌ ${progress.name}`;
+            progressPercent.textContent = 'Cancelled';
+            progressFill.style.backgroundColor = 'var(--error)';
+            cancelBtn.style.display = 'none';
+            setTimeout(() => {
+                progressSection.classList.remove('active');
+                progressFill.style.backgroundColor = ''; // Reset
+            }, 3000);
+            return;
+        }
+
         progressSection.classList.add('active');
         progressIcon.textContent = progress.type === 'send' ? '⬆' : '⬇';
         progressName.textContent = progress.name;
@@ -139,6 +153,14 @@ async function connect() {
         progressFill.style.width = `${progress.percent}%`;
         progressLoaded.textContent = formatSize(progress.loaded);
         progressTotal.textContent = formatSize(progress.total);
+
+        // Show cancel button only if transferring
+        if (parseFloat(progress.percent) < 100) {
+            cancelBtn.style.display = 'block';
+            cancelBtn.onclick = () => p2p.cancelTransfer();
+        } else {
+            cancelBtn.style.display = 'none';
+        }
 
         if (parseFloat(progress.percent) >= 100) {
             if (progress.type === 'send') {

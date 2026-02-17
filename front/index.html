@@ -54,13 +54,13 @@
         </header>
 
         <!-- ═══ TOOLBAR ═══ -->
+        <!-- ═══ TOOLBAR ═══ -->
         <div class="toolbar">
             <div class="search-box">
                 <input type="text" id="searchInput" placeholder="Search rooms by ID..." autocomplete="off">
             </div>
             <div class="actions">
-                <button class="btn btn-primary" id="createRoomBtn">➕ Create Room</button>
-                <button class="btn btn-success" id="joinRoomBtn">🔗 Join Room</button>
+                <button class="btn btn-primary" id="openEntryBtn">🚀 Create / Join Room</button>
             </div>
         </div>
 
@@ -74,53 +74,50 @@
         </div>
     </div>
 
-    <!-- ═══ CREATE ROOM MODAL ═══ -->
-    <div class="modal-overlay" id="createModal">
+    <!-- ═══ UNIFIED ENTRY MODAL ═══ -->
+    <div class="modal-overlay" id="entryModal">
         <div class="modal">
-            <h2>🏠 Create Room</h2>
-            <div class="form-group">
-                <label for="createRoomId">ROOM ID</label>
-                <input type="text" id="createRoomId" placeholder="Auto-generated if empty">
-                <small>Leave empty for auto-generated ID</small>
-            </div>
-            <div class="form-group">
-                <label for="createPassword">PASSWORD *</label>
-                <input type="password" id="createPassword" placeholder="Room password" required>
-            </div>
-            <div class="form-group">
-                <label for="createMaxPeers">MAX PEERS</label>
-                <select id="createMaxPeers">
-                    <option value="2" selected>2</option>
-                    <option value="3">3</option>
-                    <option value="4">4</option>
-                    <option value="5">5</option>
-                    <option value="10">10</option>
-                </select>
-            </div>
-            <div class="modal-error" id="createError"></div>
-            <div class="modal-actions">
-                <button class="btn btn-secondary" id="createCancelBtn">Cancel</button>
-                <button class="btn btn-primary" id="createSubmitBtn">Create & Join</button>
-            </div>
-        </div>
-    </div>
+            <h2>🚀 Start P2P</h2>
 
-    <!-- ═══ JOIN ROOM MODAL ═══ -->
-    <div class="modal-overlay" id="joinModal">
-        <div class="modal">
-            <h2>🔗 Join Room</h2>
-            <div class="form-group">
-                <label for="joinRoomId">ROOM ID *</label>
-                <input type="text" id="joinRoomId" placeholder="Enter room ID" required>
+            <!-- Step 1: Room ID -->
+            <div id="step1" class="form-step">
+                <div class="form-group">
+                    <label for="entryRoomId">ROOM ID</label>
+                    <input type="text" id="entryRoomId" placeholder="Enter ID or leave empty for auto">
+                    <small>Leave empty to generate a random ID (Create)</small>
+                </div>
+                <div class="modal-error" id="step1Error"></div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="entryCancelBtn">Cancel</button>
+                    <button class="btn btn-primary" id="entryNextBtn">Next</button>
+                </div>
             </div>
-            <div class="form-group">
-                <label for="joinPassword">PASSWORD *</label>
-                <input type="password" id="joinPassword" placeholder="Room password" required>
-            </div>
-            <div class="modal-error" id="joinError"></div>
-            <div class="modal-actions">
-                <button class="btn btn-secondary" id="joinCancelBtn">Cancel</button>
-                <button class="btn btn-success" id="joinSubmitBtn">Join Room</button>
+
+            <!-- Step 2: Password & Config -->
+            <div id="step2" class="form-step" style="display: none;">
+                <h3 id="step2Title" style="margin-bottom: 1rem; color: var(--accent-light);">Join Room</h3>
+
+                <div class="form-group">
+                    <label for="entryPassword">PASSWORD *</label>
+                    <input type="password" id="entryPassword" placeholder="Room password" required>
+                </div>
+
+                <div class="form-group" id="maxPeersGroup" style="display: none;">
+                    <label for="entryMaxPeers">MAX PEERS</label>
+                    <select id="entryMaxPeers">
+                        <option value="2" selected>2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                        <option value="5">5</option>
+                        <option value="10">10</option>
+                    </select>
+                </div>
+
+                <div class="modal-error" id="step2Error"></div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="entryBackBtn">Back</button>
+                    <button class="btn btn-success" id="entrySubmitBtn">Go</button>
+                </div>
             </div>
         </div>
     </div>

@@ -457,9 +457,10 @@ class P2PConnection {
             await this._waitForBufferDrain();
 
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done || this.isCancelled) break;
 
             for (let i = 0; i < value.length; i += CONFIG.CHUNK_SIZE) {
+                if (this.isCancelled) break;
                 await this._waitForBufferDrain();
 
                 const chunk = value.slice(i, i + CONFIG.CHUNK_SIZE);
@@ -482,8 +483,76 @@ class P2PConnection {
         }
 
         // Send end marker
-        this.dataChannel.send(JSON.stringify({ type: 'file-end' }));
-        console.log(`[Send] Complete: ${file.name}`);
+        if (!this.isCancelled) {
+            this.dataChannel.send(JSON.stringify({ type: 'file-end' }));
+            console.log(`[Send] Complete: ${file.name}`);
+        } else {
+            console.log(`[Send] Cancelled: ${file.name}`);
+        }
+        this.isCancelled = false; // Reset for next transfer
+    }
+
+    cancelTransfer() {
+        if (this.isCancelled) return;
+        this.isCancelled = true;
+        console.log('[Transfer] Cancelling...');
+
+        // Notify peer
+        if (this.dataChannel && this.dataChannel.readyState === 'open') {
+            try {
+                this.dataChannel.send(JSON.stringify({ type: 'file-cancel' }));
+            } catch (e) {
+                console.warn('[Transfer] Failed to send cancel signal', e);
+            }
+        }
+
+        // Notify UI locally
+        if (this.onProgress) {
+            this.onProgress({ type: 'error', name: 'Transfer cancelled' });
+        }
+    }
+
+    _handleDataChannelMessage(data) {
+        if (typeof data === 'string') {
+            const meta = JSON.parse(data);
+            if (meta.type === 'file-meta') {
+                this._receiveMeta = meta;
+                this._receiveBuffer = [];
+                this._receivedBytes = 0;
+                this.isCancelled = false;
+                console.log(`[Receive] Starting: ${meta.name} (${this._formatSize(meta.size)})`);
+            } else if (meta.type === 'file-end') {
+                this._finalizeReceive();
+            } else if (meta.type === 'file-cancel') {
+                console.log('[Receive] Transfer cancelled by peer');
+                this._receiveBuffer = [];
+                this._receiveMeta = null;
+                this.isCancelled = false;
+                if (this.onProgress) {
+                    this.onProgress({ type: 'error', name: 'Transfer cancelled by peer' });
+                }
+            }
+        } else {
+            if (this.isCancelled) return; // Ignore incoming chunks if cancelled
+
+            this._receiveBuffer.push(data);
+            this._receivedBytes += data.byteLength;
+
+            if (this._receiveMeta) {
+                const progress = {
+                    type: 'receive',
+                    name: this._receiveMeta.name,
+                    loaded: this._receivedBytes,
+                    total: this._receiveMeta.size,
+                    percent: (this._receivedBytes / this._receiveMeta.size * 100).toFixed(1)
+                };
+
+                if (this.onProgress) this.onProgress(progress);
+
+                // Report to server for dashboard
+                this.signaling.sendTransferProgress(progress);
+            }
+        }
     }
 
     _waitForBufferDrain() {

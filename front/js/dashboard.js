@@ -180,18 +180,49 @@ function getStatus(room) {
     return { text: 'Waiting', cls: 'waiting' };
 }
 
+
+function animateValue(obj, start, end, duration) {
+    if (start === end) return;
+
+    // Cancel any ongoing animation on this element
+    if (obj.dataset.animId) {
+        cancelAnimationFrame(parseFloat(obj.dataset.animId));
+    }
+
+    let startTimestamp = null;
+    const step = (timestamp) => {
+        if (!startTimestamp) startTimestamp = timestamp;
+        const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+        // Ease-out effect
+        const ease = 1 - Math.pow(1 - progress, 3);
+        obj.textContent = Math.floor(start + (end - start) * ease);
+        if (progress < 1) {
+            obj.dataset.animId = window.requestAnimationFrame(step);
+        } else {
+            obj.textContent = end;
+            delete obj.dataset.animId;
+        }
+    };
+    obj.dataset.animId = window.requestAnimationFrame(step);
+}
+
 function updateStats() {
     const totalPeers = rooms.reduce((acc, r) => acc + r.currentPeers, 0);
 
-    // Fix flicker: only update if changed
     const roomEl = document.getElementById('roomCount');
-    if (roomEl && roomEl.textContent != rooms.length) {
-        roomEl.textContent = rooms.length;
+    if (roomEl) {
+        const current = parseInt(roomEl.textContent) || 0;
+        if (current !== rooms.length) {
+            animateValue(roomEl, current, rooms.length, 800);
+        }
     }
 
     const peerEl = document.getElementById('peerCount');
-    if (peerEl && peerEl.textContent != totalPeers) {
-        peerEl.textContent = totalPeers;
+    if (peerEl) {
+        const current = parseInt(peerEl.textContent) || 0;
+        if (current !== totalPeers) {
+            animateValue(peerEl, current, totalPeers, 800);
+        }
     }
 }
 
@@ -222,34 +253,141 @@ function formatAge(timestamp) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-//  MODAL HANDLERS
+//  UNIFIED ENTRY MODAL HANDLERS
 // ═══════════════════════════════════════════════════════════════════════════════
 
-document.getElementById('createRoomBtn').onclick = () => {
-    document.getElementById('createModal').classList.add('active');
-    document.getElementById('createPassword').focus();
+const entryModal = document.getElementById('entryModal');
+const step1 = document.getElementById('step1');
+const step2 = document.getElementById('step2');
+const step1Error = document.getElementById('step1Error');
+const step2Error = document.getElementById('step2Error');
+let entryMode = 'create'; // 'create' or 'join'
+
+function showStep1() {
+    step1.style.display = 'block';
+    step2.style.display = 'none';
+    step1Error.style.display = 'none';
+    step2Error.style.display = 'none';
+    document.getElementById('entryRoomId').value = '';
+    document.getElementById('entryRoomId').focus();
+    document.getElementById('entryNextBtn').disabled = false;
+    document.getElementById('entryNextBtn').textContent = 'Next';
+}
+
+document.getElementById('openEntryBtn').onclick = () => {
+    entryModal.classList.add('active');
+    showStep1();
 };
 
-document.getElementById('createCancelBtn').onclick = () => {
-    document.getElementById('createModal').classList.remove('active');
-    document.getElementById('createError').style.display = 'none';
+document.getElementById('entryCancelBtn').onclick = () => {
+    entryModal.classList.remove('active');
 };
 
-document.getElementById('joinRoomBtn').onclick = () => {
-    document.getElementById('joinModal').classList.add('active');
-    document.getElementById('joinRoomId').focus();
+document.getElementById('entryNextBtn').onclick = async () => {
+    const roomIdInput = document.getElementById('entryRoomId');
+    const roomId = roomIdInput.value.trim();
+    const btn = document.getElementById('entryNextBtn');
+
+    step1Error.style.display = 'none';
+
+    if (!roomId) {
+        // Mode: CREATE (Auto ID)
+        entryMode = 'create';
+        setupStep2(null, false);
+    } else {
+        // Check if exists
+        try {
+            btn.disabled = true;
+            btn.textContent = 'Checking...';
+
+            const data = await RoomApiClient.getRoom(roomId);
+
+            if (data.exists) {
+                // Mode: JOIN
+                entryMode = 'join';
+                setupStep2(roomId, true);
+            } else {
+                // Mode: CREATE (Custom ID)
+                entryMode = 'create';
+                setupStep2(roomId, false);
+            }
+        } catch (err) {
+            step1Error.textContent = 'Error checking room. Try again.';
+            step1Error.style.display = 'block';
+            console.error(err);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Next';
+        }
+    }
 };
 
-document.getElementById('joinCancelBtn').onclick = () => {
-    document.getElementById('joinModal').classList.remove('active');
-    document.getElementById('joinError').style.display = 'none';
+function setupStep2(roomId, exists) {
+    step1.style.display = 'none';
+    step2.style.display = 'block';
+
+    document.getElementById('entryPassword').value = '';
+    document.getElementById('entryPassword').focus();
+
+    const title = document.getElementById('step2Title');
+    const maxPeersGroup = document.getElementById('maxPeersGroup');
+    const submitBtn = document.getElementById('entrySubmitBtn');
+    const idDisplay = roomId || 'Auto-generated ID';
+
+    if (exists) {
+        title.textContent = `Join Room: ${roomId}`;
+        maxPeersGroup.style.display = 'none';
+        submitBtn.textContent = 'Join Room';
+        submitBtn.className = 'btn btn-success';
+    } else {
+        title.textContent = roomId ? `Create Room: ${roomId}` : 'Create New Room';
+        maxPeersGroup.style.display = 'block';
+        submitBtn.textContent = 'Create Room';
+        submitBtn.className = 'btn btn-primary';
+    }
+}
+
+document.getElementById('entryBackBtn').onclick = () => {
+    step2.style.display = 'none';
+    step1.style.display = 'block';
+};
+
+document.getElementById('entrySubmitBtn').onclick = async () => {
+    const roomIdInput = document.getElementById('entryRoomId').value.trim();
+    const password = document.getElementById('entryPassword').value;
+    const maxPeers = parseInt(document.getElementById('entryMaxPeers').value);
+
+    if (!password) {
+        step2Error.textContent = 'Password is required';
+        step2Error.style.display = 'block';
+        return;
+    }
+
+    try {
+        let result;
+        if (entryMode === 'join') {
+            result = await RoomApiClient.joinRoom(roomIdInput, password);
+        } else {
+            result = await RoomApiClient.createRoom(roomIdInput || undefined, password, maxPeers);
+        }
+
+        entryModal.classList.remove('active');
+        window.location.href = `room.html?roomId=${encodeURIComponent(result.roomId)}&token=${encodeURIComponent(result.token)}`;
+
+    } catch (err) {
+        step2Error.textContent = err.message || 'Error occurred';
+        step2Error.style.display = 'block';
+    }
 };
 
 // Quick join from room card click
 function quickJoin(roomId) {
-    document.getElementById('joinRoomId').value = roomId;
-    document.getElementById('joinModal').classList.add('active');
-    document.getElementById('joinPassword').focus();
+    entryModal.classList.add('active');
+    document.getElementById('entryRoomId').value = roomId;
+    // We assume checking existence isn't needed if clicking a card,
+    // but verifying ensures consistency. However, for speed, we trust the card.
+    entryMode = 'join';
+    setupStep2(roomId, true);
 }
 
 // Close modals on overlay click
@@ -265,57 +403,6 @@ document.addEventListener('keydown', (e) => {
         document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
     }
 });
-
-// ═══════════════════════════════════════════════════════════════════════════════
-//  CREATE ROOM
-// ═══════════════════════════════════════════════════════════════════════════════
-
-document.getElementById('createSubmitBtn').onclick = async () => {
-    const roomId = document.getElementById('createRoomId').value.trim();
-    const password = document.getElementById('createPassword').value;
-    const maxPeers = parseInt(document.getElementById('createMaxPeers').value);
-    const errorEl = document.getElementById('createError');
-
-    if (!password) {
-        errorEl.textContent = 'Password is required';
-        errorEl.style.display = 'block';
-        return;
-    }
-
-    try {
-        const result = await RoomApiClient.createRoom(roomId || undefined, password, maxPeers);
-        document.getElementById('createModal').classList.remove('active');
-        window.location.href = `room.html?roomId=${encodeURIComponent(result.roomId)}&token=${encodeURIComponent(result.token)}`;
-    } catch (err) {
-        errorEl.textContent = err.message;
-        errorEl.style.display = 'block';
-    }
-};
-
-// ═══════════════════════════════════════════════════════════════════════════════
-//  JOIN ROOM
-// ═══════════════════════════════════════════════════════════════════════════════
-
-document.getElementById('joinSubmitBtn').onclick = async () => {
-    const roomId = document.getElementById('joinRoomId').value.trim();
-    const password = document.getElementById('joinPassword').value;
-    const errorEl = document.getElementById('joinError');
-
-    if (!roomId || !password) {
-        errorEl.textContent = 'Room ID and password are required';
-        errorEl.style.display = 'block';
-        return;
-    }
-
-    try {
-        const result = await RoomApiClient.joinRoom(roomId, password);
-        document.getElementById('joinModal').classList.remove('active');
-        window.location.href = `room.html?roomId=${encodeURIComponent(result.roomId)}&token=${encodeURIComponent(result.token)}`;
-    } catch (err) {
-        errorEl.textContent = err.message;
-        errorEl.style.display = 'block';
-    }
-};
 
 // Search filtering
 document.getElementById('searchInput').addEventListener('input', () => renderRooms());
