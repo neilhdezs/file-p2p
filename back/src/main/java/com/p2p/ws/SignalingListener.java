@@ -131,7 +131,7 @@ public final class SignalingListener implements WsListener {
         // Send ROOM_INFO to the joining peer
         try {
             String roomInfo = json.writeValueAsString(
-                    RoomInfoMessage.create(roomId, maxPeers, room.size(), isCreator));
+                    RoomInfoMessage.create(roomId, sessionId, maxPeers, room.size(), isCreator));
             session.send(roomInfo, true);
         } catch (Exception e) {
             LOG.log(Level.WARNING, "⚠️ Error enviando ROOM_INFO: {0}", e.getMessage());

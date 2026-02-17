@@ -91,6 +91,21 @@ services:
     networks:
       - p2p-network
 
+  # ─────────────────────────────────────────────────────────────────────────────
+  # CLOUDFLARE TUNNEL
+  # ─────────────────────────────────────────────────────────────────────────────
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: p2p-tunnel
+    command: tunnel run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    networks:
+      - p2p-network
+
 networks:
   p2p-network:
     driver: bridge

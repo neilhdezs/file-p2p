@@ -123,6 +123,7 @@ class SignalingClient {
         this.ws = null;
         this.handlers = new Map();
         this.isConnected = false;
+        this._heartbeatInterval = null;
         this._lastProgressReport = 0;
     }
 
@@ -135,6 +136,7 @@ class SignalingClient {
             this.ws.onopen = () => {
                 console.log('[Signaling] Connected');
                 this.isConnected = true;
+                this._startHeartbeat();
                 this.join();
                 resolve();
             };
@@ -152,6 +154,7 @@ class SignalingClient {
             this.ws.onclose = (event) => {
                 console.log('[Signaling] Disconnected:', event.code, event.reason);
                 this.isConnected = false;
+                this._stopHeartbeat();
                 const handler = this.handlers.get('DISCONNECTED');
                 if (handler) handler({ code: event.code, reason: event.reason });
             };
@@ -159,9 +162,34 @@ class SignalingClient {
             this.ws.onerror = (error) => {
                 console.error('[Signaling] Error:', error);
                 this.isConnected = false;
+                this._stopHeartbeat();
                 reject(error);
             };
         });
+    }
+
+    _startHeartbeat() {
+        this._stopHeartbeat();
+        // Ping every 30 seconds to keep Cloudflare/NAT alive
+        this._heartbeatInterval = setInterval(() => {
+            if (this.isConnected) {
+                // Use CANDIDATE with null payload as a safe "No-Op" message
+                // The server forwards it, peers ignore null candidates.
+                // This keeps traffic flowing without backend changes.
+                this.send({
+                    type: 'CANDIDATE',
+                    roomId: this.roomId,
+                    payload: { candidate: null }
+                });
+            }
+        }, 30000);
+    }
+
+    _stopHeartbeat() {
+        if (this._heartbeatInterval) {
+            clearInterval(this._heartbeatInterval);
+            this._heartbeatInterval = null;
+        }
     }
 
     join() {
@@ -229,6 +257,7 @@ class SignalingClient {
             this.ws = null;
         }
         this.isConnected = false;
+        this._stopHeartbeat();
     }
 }
 
