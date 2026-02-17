@@ -41,7 +41,7 @@ public final class SignalingListener implements WsListener {
     @Override
     public void onOpen(WsSession session) {
         String sessionId = RoomManager.registerSession(session);
-        LOG.log(Level.INFO, "🔌 Nueva conexión WebSocket: {0}", sessionId);
+        LOG.log(Level.INFO, "🔌 [v2.0-FIX-GLARE] Nueva conexión WebSocket: {0}", sessionId);
     }
 
     @Override
@@ -138,6 +138,7 @@ public final class SignalingListener implements WsListener {
         }
 
         // Notify existing peers about new peer
+        LOG.log(Level.INFO, "📢 Notificando a peers existentes sobre {0}", sessionId);
         notifyPeers(room, session, ServerMessage.peerJoined(roomId, sessionId, room.size()));
     }
 

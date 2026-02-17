@@ -85,7 +85,7 @@ jobs:
           echo "══════════════════════════════════════════════════════════════"
           echo "  Construyendo imagen Docker (incluye compilación Java)..."
           echo "══════════════════════════════════════════════════════════════"
-          docker build -t p2p-signaling:latest -f back/Dockerfile back/
+          docker build --no-cache -t p2p-signaling:latest -f back/Dockerfile back/
           
           echo ""
           echo "══════════════════════════════════════════════════════════════"
