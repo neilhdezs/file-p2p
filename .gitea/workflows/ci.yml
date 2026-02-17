@@ -1,28 +1,9 @@
-# ═══════════════════════════════════════════════════════════════════════════════
-# GITEA ACTIONS - Pipeline CI/CD para P2P Signaling Server
-# ═══════════════════════════════════════════════════════════════════════════════
-#
-# Este pipeline:
-# 1. Copia los archivos al servidor via rsync
-# 2. Construye la imagen Docker EN el servidor (incluye compilación Java)
-# 3. Arranca los servicios con docker compose
-#
-# NO necesita Maven en el runner - el Dockerfile compila todo.
-#
-# SERVIDOR: 192.168.1.24
-# PUERTOS:  5080 (frontend), 5100 (backend), 5478 (TURN)
-#
-# ═══════════════════════════════════════════════════════════════════════════════
-
 name: CI/CD Pipeline
 
 on:
   push:
-    branches:
-      - main
-      - develop
-    tags:
-      - 'v*.*.*'
+    branches: [main, develop]
+    tags: ['v*.*.*']
 
 env:
   SERVER_IP: "192.168.1.24"
@@ -33,17 +14,10 @@ jobs:
   deploy:
     name: "🚀 Build & Deploy"
     runs-on: ubuntu-latest
-
     steps:
-      # ─────────────────────────────────────────────────────────────────────────
-      # 1. Descargar código
-      # ─────────────────────────────────────────────────────────────────────────
       - name: "📥 Checkout código"
         uses: actions/checkout@v4
 
-      # ─────────────────────────────────────────────────────────────────────────
-      # 2. Configurar SSH
-      # ─────────────────────────────────────────────────────────────────────────
       - name: "🔑 Configurar SSH"
         run: |
           mkdir -p ~/.ssh
@@ -51,89 +25,36 @@ jobs:
           chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -H ${{ env.SERVER_IP }} >> ~/.ssh/known_hosts 2>/dev/null
 
-      # ─────────────────────────────────────────────────────────────────────────
-      # 3. Copiar archivos al servidor
-      # ─────────────────────────────────────────────────────────────────────────
       - name: "📤 Copiar archivos al servidor"
         run: |
-
-
-          # Crear directorio en el servidor
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "mkdir -p ${{ env.DEPLOY_PATH }}"
-          
-          # Crear tarball excluyendo archivos innecesarios
-          tar --exclude='.git' \
-              --exclude='.gitea' \
-              --exclude='.idea' \
-              --exclude='target' \
-              --exclude='test/node_modules' \
-              -czf /tmp/deploy.tar.gz .
-          
-          # Copiar y extraer en el servidor
+          tar --exclude='.git' --exclude='.gitea' --exclude='.idea' --exclude='target' -czf /tmp/deploy.tar.gz .
           scp /tmp/deploy.tar.gz ${{ env.SERVER_USER }}@${{ env.SERVER_IP }}:${{ env.DEPLOY_PATH }}/
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} "cd ${{ env.DEPLOY_PATH }} && tar -xzf deploy.tar.gz && rm deploy.tar.gz"
 
-      # ─────────────────────────────────────────────────────────────────────────
-      # 4. Build y Deploy en el servidor
-      # ─────────────────────────────────────────────────────────────────────────
       - name: "🐳 Build y arrancar servicios"
         run: |
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} << 'EOF'
           set -e
           cd ~/p2p-signaling
           
-          echo "══════════════════════════════════════════════════════════════"
-          echo "  Construyendo imagen Docker (incluye compilación Java)..."
-          echo "══════════════════════════════════════════════════════════════"
+          echo "🏗️ Construyendo Docker (SIN CACHÉ)..."
           docker build --no-cache -t p2p-signaling:latest -f back/Dockerfile back/
           
-          echo ""
-          echo "══════════════════════════════════════════════════════════════"
-          echo "  Limpiando servicios y redes anteriores..."
-          echo "══════════════════════════════════════════════════════════════"
-          # Parar servicios del layout anterior (root-level docker-compose)
+          echo "🛑 Reiniciando servicios..."
           docker compose -f docker-compose.yml down --remove-orphans 2>/dev/null || true
-          # Eliminar red vieja del proyecto (solo esta, no tocar otras)
           docker network rm p2p-signaling_p2p-network 2>/dev/null || true
-          # Parar servicios del layout nuevo (infra/)
+          
           cd infra
           docker compose down --remove-orphans 2>/dev/null || true
-          
-          echo ""
-          echo "══════════════════════════════════════════════════════════════"
-          echo "  Iniciando servicios..."
-          echo "══════════════════════════════════════════════════════════════"
           docker compose up -d
           
-          echo ""
-          echo "══════════════════════════════════════════════════════════════"
-          echo "  Estado de los servicios:"
-          echo "══════════════════════════════════════════════════════════════"
-          docker compose ps
-          
-          echo ""
           docker image prune -f
           echo "✅ Deploy completado: $(date)"
           EOF
 
-      # ─────────────────────────────────────────────────────────────────────────
-      # 5. Verificar servicios
-      # ─────────────────────────────────────────────────────────────────────────
       - name: "✅ Verificar servicios"
         run: |
-          echo "Esperando que los servicios arranquen..."
           sleep 20
-          
-          echo "Verificando Backend..."
-          curl -f http://${{ env.SERVER_IP }}:5100/health && echo " ✅ Backend OK"
-          
-          echo "Verificando Frontend..."
-          curl -f -s http://${{ env.SERVER_IP }}:5080/ > /dev/null && echo "✅ Frontend OK"
-          
-          echo ""
-          echo "══════════════════════════════════════════════════════════════"
-          echo "  🎉 DEPLOY EXITOSO"
-          echo "══════════════════════════════════════════════════════════════"
-          echo "  📡 Frontend: http://${{ env.SERVER_IP }}:5080"
-          echo "  🔌 Backend:  ws://${{ env.SERVER_IP }}:5100/ws/signaling"
-          echo "══════════════════════════════════════════════════════════════"
+          curl -f http://${{ env.SERVER_IP }}:5100/health && echo "Backend OK"
+          curl -f -s http://${{ env.SERVER_IP }}:5080/ > /dev/null && echo "Frontend OK"
