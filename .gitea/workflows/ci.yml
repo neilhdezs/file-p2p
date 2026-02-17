@@ -86,8 +86,13 @@ jobs:
           
           echo ""
           echo "══════════════════════════════════════════════════════════════"
-          echo "  Parando servicios anteriores..."
+          echo "  Limpiando servicios y redes anteriores..."
           echo "══════════════════════════════════════════════════════════════"
+          # Parar servicios del layout anterior (root-level docker-compose)
+          docker compose -f docker-compose.yml down --remove-orphans 2>/dev/null || true
+          # Eliminar red vieja del proyecto (solo esta, no tocar otras)
+          docker network rm p2p-signaling_p2p-network 2>/dev/null || true
+          # Parar servicios del layout nuevo (infra/)
           cd infra
           docker compose down --remove-orphans 2>/dev/null || true
           
