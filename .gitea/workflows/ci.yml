@@ -77,6 +77,7 @@ jobs:
       - name: "🐳 Build y arrancar servicios"
         run: |
           ssh ${{ env.SERVER_USER }}@${{ env.SERVER_IP }} << 'EOF'
+          set -e
           cd ~/p2p-signaling
           
           echo "══════════════════════════════════════════════════════════════"
