@@ -137,20 +137,6 @@ public final class SignalingListener implements WsListener {
             LOG.log(Level.WARNING, "⚠️ Error enviando ROOM_INFO: {0}", e.getMessage());
         }
 
-        // Notify new peer about existing peers
-        for (WsSession existingPeer : room) {
-            if (existingPeer != session) {
-                String existingPeerId = RoomManager.getSessionId(existingPeer);
-                try {
-                    String msg = json.writeValueAsString(
-                            ServerMessage.peerJoined(roomId, existingPeerId, room.size()));
-                    session.send(msg, true);
-                } catch (Exception e) {
-                    LOG.log(Level.WARNING, "⚠️ Error notificando peer existente: {0}", e.getMessage());
-                }
-            }
-        }
-
         // Notify existing peers about new peer
         notifyPeers(room, session, ServerMessage.peerJoined(roomId, sessionId, room.size()));
     }
