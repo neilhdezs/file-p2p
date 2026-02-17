@@ -11,9 +11,14 @@ public record RoomInfoMessage(
         @JsonProperty("maxPeers") int maxPeers,
         @JsonProperty("currentPeers") int currentPeers,
         @JsonProperty("isCreator") boolean isCreator,
+        @JsonProperty("shouldInitiate") boolean shouldInitiate,
         @JsonProperty("message") String message) {
     public static RoomInfoMessage create(String roomId, int maxPeers, int currentPeers, boolean isCreator) {
+        // The joining peer should initiate WebRTC only if someone is already in the
+        // room.
+        // This prevents glare (both peers sending OFFERs simultaneously).
+        boolean shouldInit = currentPeers >= 2;
         String msg = isCreator ? "Sala creada. Eres el creador." : "Te has unido a una sala existente.";
-        return new RoomInfoMessage(MessageType.ROOM_INFO, roomId, maxPeers, currentPeers, isCreator, msg);
+        return new RoomInfoMessage(MessageType.ROOM_INFO, roomId, maxPeers, currentPeers, isCreator, shouldInit, msg);
     }
 }

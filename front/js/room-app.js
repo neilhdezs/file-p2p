@@ -64,11 +64,7 @@ function log(msg) {
     console.log(`[Room] ${msg}`);
 }
 
-document.getElementById('logToggle').onclick = () => {
-    logBox.classList.toggle('visible');
-    document.getElementById('logToggle').textContent =
-        logBox.classList.contains('visible') ? '📋 Hide Log' : '📋 Show Log';
-};
+
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  FORMAT HELPERS
@@ -100,7 +96,8 @@ async function connect() {
 
         await p2p.initialize();
 
-        if (peers >= 2) {
+        // Backend decides who initiates — prevents glare (both sending OFFERs)
+        if (msg.shouldInitiate) {
             await p2p.becomeInitiator();
         }
     });
@@ -109,11 +106,7 @@ async function connect() {
         peers++;
         peerCountEl.textContent = peers;
         log(`Peer joined: ${msg.peerId}`);
-
-        if (!p2p.pc) await p2p.initialize();
-        if (!p2p.isInitiator) {
-            await p2p.becomeInitiator();
-        }
+        // Do NOT becomeInitiator here — the new peer will initiate via shouldInitiate
     });
 
     signaling.on('PEER_LEFT', (msg) => {
@@ -126,6 +119,8 @@ async function connect() {
     signaling.on('ERROR', (msg) => {
         log(`❌ Error: ${msg.message}`);
         updateConnectionUI('disconnected');
+        // Backend closes WS on auth errors — redirect after showing the error
+        setTimeout(() => { window.location.href = 'index.html'; }, 2000);
     });
 
     signaling.on('DISCONNECTED', () => {

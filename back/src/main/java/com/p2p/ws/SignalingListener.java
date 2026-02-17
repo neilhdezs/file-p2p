@@ -105,14 +105,14 @@ public final class SignalingListener implements WsListener {
 
         // Token validation (API-driven auth)
         if (!RoomManager.consumeToken(roomId, envelope.token())) {
-            sendError(session, roomId, "Token inválido. Debes unirte a la sala primero vía API.");
+            sendErrorAndClose(session, roomId, "Token inválido. Debes unirte a la sala primero vía API.");
             return;
         }
 
         // Get room (must exist via API)
         Set<WsSession> room = RoomManager.getRoom(roomId);
         if (room == null) {
-            sendError(session, roomId, "Sala no encontrada. Créala primero vía API.");
+            sendErrorAndClose(session, roomId, "Sala no encontrada. Créala primero vía API.");
             return;
         }
 
@@ -121,7 +121,7 @@ public final class SignalingListener implements WsListener {
         // Add session to room
         if (!RoomManager.addSessionToRoom(session, roomId)) {
             int max = RoomManager.getMaxPeers(roomId);
-            sendError(session, roomId, "Sala llena (máximo " + max + " peers)");
+            sendErrorAndClose(session, roomId, "Sala llena (máximo " + max + " peers)");
             return;
         }
 
@@ -259,6 +259,19 @@ public final class SignalingListener implements WsListener {
                     RoomManager.getSessionId(session), message);
         } catch (Exception e) {
             LOG.log(Level.WARNING, "⚠️ Error enviando error: {0}", e.getMessage());
+        }
+    }
+
+    /**
+     * Sends an error and then forcefully closes the WebSocket.
+     * Used for auth failures (invalid token, room not found, room full).
+     */
+    private void sendErrorAndClose(WsSession session, String roomId, String message) {
+        sendError(session, roomId, message);
+        try {
+            session.close(4001, message);
+        } catch (Exception e) {
+            LOG.log(Level.WARNING, "⚠️ Error cerrando sesión: {0}", e.getMessage());
         }
     }
 }

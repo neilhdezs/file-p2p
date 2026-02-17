@@ -3,21 +3,13 @@
     margin-bottom: 2rem;
 }
 
-.log-toggle {
-    background: none;
-    border: none;
+.log-title {
     color: var(--text-muted);
-    cursor: pointer;
     font-size: 0.85rem;
     display: flex;
     align-items: center;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
-    transition: var(--transition);
-}
-
-.log-toggle:hover {
-    color: var(--text-secondary);
 }
 
 .log-box {
@@ -25,15 +17,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 1rem;
-    max-height: 200px;
+    max-height: 240px;
     overflow-y: auto;
     font-family: 'JetBrains Mono', monospace;
     font-size: 0.75rem;
     line-height: 1.6;
     color: var(--text-muted);
-    display: none;
-}
-
-.log-box.visible {
-    display: block;
 }
